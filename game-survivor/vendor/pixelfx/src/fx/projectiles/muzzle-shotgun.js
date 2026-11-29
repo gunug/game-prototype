@@ -1,7 +1,7 @@
 // The flash lobes, spark, smoke and casing recipes are adapted from Sprite Fusion's open-source
 // muzzle-flash (https://www.spritefusion.com/pixel-art-vfx/muzzle-flash), MIT License, Copyright (c) 2026 Hugo Duprez.
 import { Particles, P, Rng, fit, mix, clamp, WHITE } from "../../core/index.js";
-import { flash, cloud, Smoke, casing } from "./_lib.js";
+import { flash, cloud, Smoke, casing } from "./lib.js";
 
 export const meta = {
   name: "Shotgun blast",

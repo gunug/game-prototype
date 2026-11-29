@@ -1,7 +1,7 @@
 // The rocks, grit and dust are adapted from Sprite Fusion's open-source explosion
 // (https://www.spritefusion.com/pixel-art-vfx/explosion), MIT License, Copyright (c) 2026 Hugo Duprez.
 import { Particles, Bits, P, B, Rng, fit, band, clamp, smooth, ease, TAU, WHITE, mix, hex, READY } from "../../core/index.js";
-import { stone, makeCracks, drawCracks, dustRing, rock, rockShape, SOOT } from "./_lib.js";
+import { stone, makeCracks, drawCracks, dustRing, rock, rockShape, SOOT } from "./lib.js";
 
 export const meta = {
   name: "Heavy landing",

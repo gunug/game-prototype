@@ -1,7 +1,7 @@
 // The open-sided star, the spark cone off the surface, the chips, dust and smoke are adapted from Sprite Fusion's
 // open-source impact (https://www.spritefusion.com/pixel-art-vfx/impact), MIT License, Copyright (c) 2026 Hugo Duprez.
 import { Particles, Lights, P, Rng, fit, clamp, smooth, ease, rand, TAU, WHITE, mix } from "../../core/index.js";
-import { stone, spikes, star, SOOT } from "./_lib.js";
+import { stone, spikes, star, SOOT } from "./lib.js";
 
 export const meta = {
   name: "Bullet impact",

@@ -1,5 +1,5 @@
 import { Particles, P, Rng, fit, sparkle, clamp, smooth, ease, rand, TAU, WHITE, hex } from "../../core/index.js";
-import { cull } from "./_lib.js";
+import { cull } from "./lib.js";
 
 export const meta = {
   name: "Cartoon POW",

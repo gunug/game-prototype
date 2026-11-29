@@ -9,3 +9,5 @@ https://github.com/rehan-remade/hollow-crown, Copyright (c) 2026 rehan-remade, M
 
 **Patch Pixel.** The font in `gallery/fonts` is Patch's own and is not covered by this repository's MIT license. See
 `gallery/fonts/NOTICE.md`.
+
+- 0.149.2: GitHub Pages 가 `_` 로 시작하는 파일을 빼므로 `src/fx/*/_lib.js` 를 `lib.js` 로 이름 바꿈 (import 도 같이).

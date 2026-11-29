@@ -1,7 +1,7 @@
 // The clods and the dust they kick up are adapted from Sprite Fusion's open-source explosion
 // (https://www.spritefusion.com/pixel-art-vfx/explosion), MIT License, Copyright (c) 2026 Hugo Duprez.
 import { Bits, Lights, B, Rng, fit, clamp, ease, TAU, WHITE, mix, hex } from "../../core/index.js";
-import { stone, rock, rockShape } from "./_lib.js";
+import { stone, rock, rockShape } from "./lib.js";
 
 export const meta = {
   name: "Blunt hit",

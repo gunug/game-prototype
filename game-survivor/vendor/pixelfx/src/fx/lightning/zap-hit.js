@@ -1,7 +1,7 @@
 // The arc's halo-body-core inking, its flicker and the light that strobes as it dies follow Sprite Fusion's
 // open-source lightning (https://www.spritefusion.com/pixel-art-vfx/lightning), MIT License, Copyright (c) 2026 Hugo Duprez.
 import { Particles, Lights, P, Rng, fit, clamp, smooth, rng, TAU, WHITE, hex, mix } from "../../core/index.js";
-import { VOLT, zigzag, stroke, crackle } from "./_lib.js";
+import { VOLT, zigzag, stroke, crackle } from "./lib.js";
 
 export const meta = {
   name: "Zap hit",

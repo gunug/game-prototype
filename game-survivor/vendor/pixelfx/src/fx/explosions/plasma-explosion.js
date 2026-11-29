@@ -1,7 +1,7 @@
 // The release (flash, rings, flare, light) and the arcs are adapted from Sprite Fusion's open-source energy
 // (https://www.spritefusion.com/pixel-art-vfx/energy), MIT License, Copyright (c) 2026 Hugo Duprez.
 import { Particles, Lights, P, Rng, rng, fit, band, bolt, forks, flare, sparkle, clamp, smooth, ease, noise, TAU, WHITE } from "../../core/index.js";
-import { cull } from "./_lib.js";
+import { cull } from "./lib.js";
 
 export const meta = {
   name: "Plasma explosion",

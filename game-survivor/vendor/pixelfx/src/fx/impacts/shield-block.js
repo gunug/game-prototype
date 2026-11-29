@@ -2,7 +2,7 @@
 // and the glancing sparks are adapted from Sprite Fusion's open-source shield
 // (https://www.spritefusion.com/pixel-art-vfx/shield), MIT License, Copyright (c) 2026 Hugo Duprez.
 import { Particles, Lights, P, Rng, fit, clamp, smooth, rand, TAU, WHITE, READY } from "../../core/index.js";
-import { star, spikes } from "./_lib.js";
+import { star, spikes } from "./lib.js";
 
 export const meta = {
   name: "Shield block",

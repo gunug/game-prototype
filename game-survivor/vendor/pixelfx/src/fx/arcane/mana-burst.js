@@ -2,7 +2,7 @@
 // Sprite Fusion's open-source energy charge (https://www.spritefusion.com/pixel-art-vfx/energy),
 // MIT License, Copyright (c) 2026 Hugo Duprez.
 import { Particles, Lights, P, Rng, PAL, fit, flare, sparkle, clamp, ease, TAU, WHITE } from "../../core/index.js";
-import { sigil } from "./_lib.js";
+import { sigil } from "./lib.js";
 
 const CY = -28, GATHER = 0.22, N = 9;
 

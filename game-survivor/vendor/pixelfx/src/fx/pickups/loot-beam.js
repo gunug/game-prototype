@@ -2,7 +2,7 @@
 // is adapted from Sprite Fusion's open-source holy light (https://www.spritefusion.com/pixel-art-vfx/holy-light),
 // MIT License, Copyright (c) 2026 Hugo Duprez.
 import { fit, clamp, smooth, ease, rand, cycle, band, flare, TAU, WHITE, hex, mix, scale } from "../../core/index.js";
-import { Layer, glint, pool, blobShadow } from "./_lib.js";
+import { Layer, glint, pool, blobShadow } from "./lib.js";
 
 export const meta = {
   name: "Loot beam",

@@ -1,7 +1,7 @@
 // The star, its key frames and the spark spray are adapted from Sprite Fusion's open-source impact
 // (https://www.spritefusion.com/pixel-art-vfx/impact), MIT License, Copyright (c) 2026 Hugo Duprez.
 import { Particles, Bits, Lights, P, B, Rng, fit, clamp, smooth, ease, TAU, WHITE } from "../../core/index.js";
-import { spikes, star, brokenRing } from "./_lib.js";
+import { spikes, star, brokenRing } from "./lib.js";
 
 export const meta = {
   name: "Critical hit",

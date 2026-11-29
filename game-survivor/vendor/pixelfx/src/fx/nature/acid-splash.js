@@ -1,7 +1,7 @@
 // The drops that splat where they land are adapted from Sprite Fusion's open-source blood
 // (https://www.spritefusion.com/pixel-art-vfx/blood), MIT License, Copyright (c) 2026 Hugo Duprez.
 import { Particles, Lights, P, Rng, fit, sparkle, clamp, smooth, ease, noise, rand, TAU, WHITE, mix, hex } from "../../core/index.js";
-import { Drops } from "./_lib.js";
+import { Drops } from "./lib.js";
 
 export const meta = {
   name: "Acid splash",

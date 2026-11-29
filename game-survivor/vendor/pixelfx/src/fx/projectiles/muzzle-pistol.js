@@ -1,7 +1,7 @@
 // The flash lobes, spark, smoke and casing recipes are adapted from Sprite Fusion's open-source
 // muzzle-flash (https://www.spritefusion.com/pixel-art-vfx/muzzle-flash), MIT License, Copyright (c) 2026 Hugo Duprez.
 import { Particles, P, Rng, rng, fit, mix, WHITE } from "../../core/index.js";
-import { flashShape, flash, cloud, Smoke, casing, drawCasing } from "./_lib.js";
+import { flashShape, flash, cloud, Smoke, casing, drawCasing } from "./lib.js";
 
 export const meta = {
   name: "Pistol shot",

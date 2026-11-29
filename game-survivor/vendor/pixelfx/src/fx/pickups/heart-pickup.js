@@ -1,7 +1,7 @@
 // The hover, floor shadow and glints follow Sprite Fusion's open-source pickup
 // (https://www.spritefusion.com/pixel-art-vfx/pickup), MIT License, Copyright (c) 2026 Hugo Duprez.
 import { fit, clamp, rand, cycle, TAU, WHITE, hex } from "../../core/index.js";
-import { Layer, pillow, heartSdf, glint, blobShadow } from "./_lib.js";
+import { Layer, pillow, heartSdf, glint, blobShadow } from "./lib.js";
 
 export const meta = {
   name: "Heart pickup",

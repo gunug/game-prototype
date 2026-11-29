@@ -1,7 +1,7 @@
 // The crescent shading, cooling ramp, dotted trace, glint and spark recipe is adapted from Sprite Fusion's
 // open-source slash (https://www.spritefusion.com/pixel-art-vfx/slash), MIT License, Copyright (c) 2026 Hugo Duprez.
 import { Particles, Lights, P, PF, Rng, fit, sparkle, clamp, smooth, ease, rand, TAU, WHITE, READY } from "../../core/index.js";
-import { swing, onSwing, travel, smear, trace, glowAlong } from "./_lib.js";
+import { swing, onSwing, travel, smear, trace, glowAlong } from "./lib.js";
 
 export const meta = {
   name: "Spin slash",
