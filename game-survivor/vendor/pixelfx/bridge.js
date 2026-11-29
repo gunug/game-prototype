@@ -31,6 +31,8 @@ import * as sunburst from "./src/fx/holy/sunburst.js";
 import * as firework from "./src/fx/explosions/firework-burst.js";
 // 적 탄 꼬리 (0.151.0 — 이 게임에서 새로 쓴 이펙트)
 import * as enemyTrail from "./src/fx/projectiles/enemy-trail.js";
+// 카메라 플래시 (0.152.0 — 이 게임에서 새로 쓴 이펙트)
+import * as cameraFlash from "./src/fx/impacts/camera-flash.js";
 
 // 게임 이름 → [효과, 같은 이름 최소 간격(초), 동시에 살아 있을 수 있는 수]
 const KIND = {
@@ -42,7 +44,8 @@ const KIND = {
   implode: [implosion, 0.3, 2], plasma: [plasmaExp, 0.25, 2], acid: [acidSplash, 0.2, 4], flame: [flamethrower, 0, 3],
   // 상자 열림 (0.150.0) — 화면(UI) 층
   cburst: [collectBurst, 0, 2], sun: [sunburst, 0, 1], firework: [firework, 0, 2],
-  etrail: [enemyTrail, 0, 400],   // 적 곧은 탄 하나에 하나 (PFX.loop)
+  etrail: [enemyTrail, 0, 400],
+  cflash: [cameraFlash, 0.2, 3],   // 적 곧은 탄 하나에 하나 (PFX.loop)
 };
 // 층 (0.150.0): world = 월드 좌표 · 1배 / uiBack · ui = 화면 좌표 · Z배 크게 (상자 열림 연출 — 뒤: 햇살 · 불꽃놀이, 앞: 반짝 터짐)
 //   spawn · loop 의 옵션 layer 로 고름 (없으면 world). 화면 층은 x, y 를 화면 px 로 받는다
@@ -93,6 +96,10 @@ window.PFX = {
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const f of FX) {
       const m = f.meta, sz = m.size || [128, 128], og = m.origin || [sz[0] / 2, sz[1] / 2], o = f.options, fl = o.flip;
+      if (o.angle) {                                              // 돌린 이펙트: 원점에서 가장 먼 모서리까지를 반지름으로 한 네모 (0.152.0 — 안 그러면 돌린 쪽이 잘림)
+        const rr = Math.ceil(Math.hypot(Math.max(og[0], sz[0] - og[0]), Math.max(og[1], sz[1] - og[1])));
+        x0 = Math.min(x0, o.x - rr); y0 = Math.min(y0, o.y - rr); x1 = Math.max(x1, o.x + rr); y1 = Math.max(y1, o.y + rr); continue;
+      }
       const lx = o.x - (fl ? sz[0] - og[0] : og[0]), ty = o.y - og[1];
       x0 = Math.min(x0, lx); y0 = Math.min(y0, ty); x1 = Math.max(x1, lx + sz[0]); y1 = Math.max(y1, ty + sz[1]);
     }

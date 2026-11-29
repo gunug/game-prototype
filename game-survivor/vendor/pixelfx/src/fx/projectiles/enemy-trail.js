@@ -1,5 +1,6 @@
 // 적 탄 꼬리 (game-survivor 0.151.0 에서 새로 씀 — pixelfx 규약을 따른 시뮬레이션 이펙트)
 // 탄이 지나온 자리를 그대로 따라 그리는 꼬리: 물결 · 나선 탄도 휘어진 길이 그대로 보여 다음 자리를 짐작할 수 있다.
+// faint: 머리 · 불티 · 빛 없이 가늘고 옅은 꼬리만 (곡사 탄 — 날아가는 동안 판정이 없어 눈에 띄지 않게, 0.152.0)
 // 게임이 매 프레임 options.x, y 를 탄 자리로 옮긴다 (PFX.loop). 꺼지면(options.dead) 머리는 바로 사라지고 꼬리만 사그라든다.
 import { Rng, fit, clamp, WHITE } from "../../core/index.js";
 
@@ -13,7 +14,7 @@ export const meta = {
   loop: true,
   fps: 30,
   bg: "dark",
-  options: { palette: ["#2a0610", "#5c0d1c", "#9a1428", "#d8243a", "#ff4d5e", "#ff8a94", "#ffd0d4", "#ffffff"], r: 4, tail: 0.32, seed: 2, demo: false },
+  options: { palette: ["#2a0610", "#5c0d1c", "#9a1428", "#d8243a", "#ff4d5e", "#ff8a94", "#ffd0d4", "#ffffff"], r: 4, tail: 0.32, faint: false, seed: 2, demo: false },
 };
 
 const MAXL = 62;                                                  // 꼬리가 캔버스를 넘지 않게 (원점에서 이 거리까지만)
@@ -35,7 +36,7 @@ export function create(o) {
       const p = here(), l = hist[hist.length - 1];
       if (!l || Math.hypot(p.x - l.x, p.y - l.y) >= 1) hist.push({ x: p.x, y: p.y, age: 0 });
       if (o.demo && l && Math.abs(p.x - l.x) > 40) hist.length = 0, hist.push({ x: p.x, y: p.y, age: 0 });
-      if ((emit -= dt) <= 0 && l) {                               // 불티: 꼬리 쪽으로 조금 밀려나며 흩어짐
+      if (!o.faint && (emit -= dt) <= 0 && l) {                               // 불티: 꼬리 쪽으로 조금 밀려나며 흩어짐
         emit = R.range(0.04, 0.09);
         const vx = p.x - l.x, vy = p.y - l.y, d = Math.hypot(vx, vy) || 1;
         embers.push({ x: p.x, y: p.y, vx: -vx / d * R.range(10, 30) + R.range(-14, 14), vy: -vy / d * R.range(10, 30) + R.range(-14, 14), age: 0, life: R.range(0.2, 0.4) });
@@ -49,6 +50,7 @@ export function create(o) {
       const n = hist.length;
       for (let i = 1; i < n; i++) {
         const a = loc(hist[i - 1]), b = loc(hist[i]), u = clamp(1 - hist[i].age / o.tail);   // u: 1 = 머리 쪽
+        if (o.faint) { p.blend(b.x, b.y, u > 0.5 ? C[4] : C[3], 0.45 * u); if (u > 0.4) p.blend(a.x, a.y, C[3], 0.3 * u); continue; }   // 옅은 꼬리: 1px 반투명
         const w = 0.5 + (r * 1.5 - 0.5) * u * u;
         const col = u > 0.8 ? C[6] : u > 0.55 ? C[5] : u > 0.3 ? C[4] : u > 0.12 ? C[3] : C[2];
         if (w >= 1.2) p.beam(a.x, a.y, b.x, b.y, w, col, 0.55 + 0.45 * u);
@@ -59,7 +61,7 @@ export function create(o) {
         const k = 1 - e.age / e.life;
         p.dot(e.x - ox, e.y - oy, k > 0.6 ? C[6] : k > 0.3 ? C[4] : C[2], 0.4 + 0.6 * k);
       }
-      if (o.dead) return;
+      if (o.dead || o.faint) return;
       // 머리: 검붉은 테 → 빨강 → 흰 심 (어두운 바닥 · 밝은 바닥 모두에서 또렷하게)
       p.circle(0, 0, r + 1, C[1]);
       p.circle(0, 0, r, C[4]);
