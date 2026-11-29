@@ -239,6 +239,10 @@ if (window.top === window && innerWidth >= 600 && matchMedia('(pointer: fine)').
   .pbTog.on img.pi,.pbTog.on span{filter:grayscale(1);opacity:.45}
   .pbTog img.seal{position:absolute;left:50%;top:4px;transform:translateX(-50%) rotate(-12deg);height:30px;image-rendering:pixelated;filter:drop-shadow(0 1px 2px #000)}
   .pbTog:disabled{cursor:default}
+  /* 아직 해금 안 된 무기 (0.153.1): 흑백 + 자물쇠, 고를 수 없음 */
+  .pbTog.lock{opacity:1;background:#1a1c24;border-color:#2e313c;color:#666}
+  .pbTog.lock img.pi{filter:grayscale(1) brightness(.4)}
+  .pbTog.lock svg{position:absolute;right:3px;top:3px}
   .permCell{cursor:default}.permCell .pl{font-size:10.5px;color:#ffd84a}.permCell small{font-size:9.5px;color:#9ab}
   .permRow img{width:40px;height:40px;object-fit:contain;image-rendering:pixelated;flex:0 0 auto}
   .permRow .pl{color:#ffd84a;font-size:12px}
@@ -394,7 +398,7 @@ if (window.top === window && innerWidth >= 600 && matchMedia('(pointer: fine)').
 <script>
 'use strict';
 // 버전 — 업데이트마다 올린다. 기능 추가 = 가운데(0.x.0), 수정 · 작은 변경 = 끝(0.0.x). 기록은 docs/기능.md 의 '# 버전'
-const VERSION = '0.153.0';
+const VERSION = '0.153.1';
 const REGEN_T = 2;                    // 체력 재생 주기(초) — 초당 양 × 2 를 2초마다 (0.83.0)
 document.getElementById('ver').textContent = 'v' + VERSION;
 // ───── 소리 (0.148.0) ─────
@@ -1202,7 +1206,7 @@ const getDiff = wid => Math.min(diffOpen(wid), Math.max(1, +diffMap()[wid] || 1)
 function setDiff(wid, d) { const o = diffMap(); o[wid] = Math.min(diffOpen(wid), Math.max(1, d)); localStorage.setItem('survivor.diff', JSON.stringify(o)); showWorlds(); }
 // 영구 봉인 페이지 (0.125.0): 무기(새 무기로 나옴) · 보조 · 업그레이드를 켜고 끔. 켠 수 ≤ 칸
 const PBAN_GROUPS = () => [
-  ['무기', Object.keys(WEAPONS).map(id => ({id: 'new_' + id, nm: WEAPONS[id].nm, img: `weapon_${id}`}))],
+  ['무기', Object.keys(WEAPONS).map(id => ({id: 'new_' + id, nm: WEAPONS[id].nm, img: `weapon_${id}`, lock: !unlockedW().includes(id)}))],   // 해금 전 무기는 잠금 (0.153.1)
   ['보조', UPGRADES.filter(u => u.sub).map(u => ({id: u.id, nm: u.sub, img: `item_${u.id}`}))],
   ['업그레이드', UPGRADES.filter(u => !u.sub).map(u => ({id: u.id, nm: u.nm, img: u.tup ? `item_give_${u.tup}` : `item_${u.id}`}))],
 ];
@@ -1211,14 +1215,15 @@ function showPban() {
   const o = getPban(), on = new Set(pbanOn()), full = on.size >= o.n;
   $('pbanCnt').innerHTML = `봉인 <b>${on.size}</b> / ${o.n} 칸` + (o.n ? '' : ' — 보스 상자에서 칸을 얻는다');
   $('pbanList').innerHTML = PBAN_GROUPS().map(([g, list]) => `<h3>${g}</h3><div class="pbanGrid">` + list.map(q =>
-    `<button class="pbTog${on.has(q.id) ? ' on' : ''}" data-id="${q.id}"${!on.has(q.id) && full ? ' disabled' : ''}><img class="pi" src="images/${q.img}.png?v=${VERSION}" alt="" onerror="this.remove()"><span>${q.nm}</span>${on.has(q.id) ? `<img class="seal" src="images/item_banish.png?v=${VERSION}" alt=""><i>봉인됨</i>` : ''}</button>`).join('') + '</div>').join('');
+    `<button class="pbTog${on.has(q.id) ? ' on' : ''}" data-id="${q.id}"${!on.has(q.id) && (full || q.lock) ? ' disabled' : ''}${q.lock && !on.has(q.id) ? ' data-lock' : ''}><img class="pi" src="images/${q.img}.png?v=${VERSION}" alt="" onerror="this.remove()"><span>${q.nm}</span>${on.has(q.id) ? `<img class="seal" src="images/item_banish.png?v=${VERSION}" alt=""><i>봉인됨</i>` : ''}</button>`).join('') + '</div>').join('');
+  $('pbanList').querySelectorAll('.pbTog[data-lock]').forEach(b => { b.classList.add('lock'); b.insertAdjacentHTML('beforeend', LOCK_SVG); });
   $('pbanList').querySelectorAll('.pbTog').forEach(b => b.onclick = () => pbanToggle(b.dataset.id));
   $('pban').hidden = false;
 }
 function pbanToggle(id) {
   const o = getPban(); o.on = pbanOn();
   const k = o.on.indexOf(id);
-  if (k >= 0) o.on.splice(k, 1); else if (o.on.length < o.n) o.on.push(id); else return;
+  if (k >= 0) o.on.splice(k, 1); else if (o.on.length < o.n && !PBAN_GROUPS()[0][1].some(q => q.id === id && q.lock)) o.on.push(id); else return;
   setPban(o); const y = $('pban').scrollTop; showPban(); $('pban').scrollTop = y;
 }
 $('pbanBtn').onclick = () => showPban();
