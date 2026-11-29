@@ -29,6 +29,8 @@ import * as acidSplash from "./src/fx/nature/acid-splash.js";
 import * as collectBurst from "./src/fx/pickups/collect-burst.js";
 import * as sunburst from "./src/fx/holy/sunburst.js";
 import * as firework from "./src/fx/explosions/firework-burst.js";
+// 적 탄 꼬리 (0.151.0 — 이 게임에서 새로 쓴 이펙트)
+import * as enemyTrail from "./src/fx/projectiles/enemy-trail.js";
 
 // 게임 이름 → [효과, 같은 이름 최소 간격(초), 동시에 살아 있을 수 있는 수]
 const KIND = {
@@ -40,6 +42,7 @@ const KIND = {
   implode: [implosion, 0.3, 2], plasma: [plasmaExp, 0.25, 2], acid: [acidSplash, 0.2, 4], flame: [flamethrower, 0, 3],
   // 상자 열림 (0.150.0) — 화면(UI) 층
   cburst: [collectBurst, 0, 2], sun: [sunburst, 0, 1], firework: [firework, 0, 2],
+  etrail: [enemyTrail, 0, 400],   // 적 곧은 탄 하나에 하나 (PFX.loop)
 };
 // 층 (0.150.0): world = 월드 좌표 · 1배 / uiBack · ui = 화면 좌표 · Z배 크게 (상자 열림 연출 — 뒤: 햇살 · 불꽃놀이, 앞: 반짝 터짐)
 //   spawn · loop 의 옵션 layer 로 고름 (없으면 world). 화면 층은 x, y 를 화면 px 로 받는다
@@ -75,7 +78,7 @@ window.PFX = {
     const ly = layerOf(o);
     let f = ly.LOOPS[key];
     if (f && (f.done() || !ly.FX.includes(f))) { f = null; delete ly.LOOPS[key]; }
-    if (!on) { if (f) { f.stop(); delete ly.LOOPS[key]; } return; }
+    if (!on) { if (f) { f.options.dead = true; f.stop(); delete ly.LOOPS[key]; } return; }   // dead: 머리는 바로 지우고 꼬리만 사그라듦 (0.151.0)
     if (!f) { if (!KIND[k]) return; f = mk(k, ly, x, y, o); ly.FX.push(f); ly.LOOPS[key] = f; }
     const { layer, ...rest } = o;
     f.options.x = Math.round(x / ly.z); f.options.y = Math.round(y / ly.z); Object.assign(f.options, rest);

@@ -373,11 +373,11 @@ if (window.top === window && innerWidth >= 600 && matchMedia('(pointer: fine)').
   <div class="btns"><button class="sub" id="infoClose" data-neg>닫기</button></div>
 </div>
 
-<script type="module" src="vendor/pixelfx/bridge.js?v=0.150.1"></script>   <!-- 픽셀 이펙트 (0.149.0, patch-gg/pixelfx MIT) · ?v= 는 bridge.js 를 고칠 때 올림 (캐시) -->
+<script type="module" src="vendor/pixelfx/bridge.js?v=0.151.0"></script>   <!-- 픽셀 이펙트 (0.149.0, patch-gg/pixelfx MIT) · ?v= 는 bridge.js 를 고칠 때 올림 (캐시) -->
 <script>
 'use strict';
 // 버전 — 업데이트마다 올린다. 기능 추가 = 가운데(0.x.0), 수정 · 작은 변경 = 끝(0.0.x). 기록은 docs/기능.md 의 '# 버전'
-const VERSION = '0.150.1';
+const VERSION = '0.151.0';
 const REGEN_T = 2;                    // 체력 재생 주기(초) — 초당 양 × 2 를 2초마다 (0.83.0)
 document.getElementById('ver').textContent = 'v' + VERSION;
 // ───── 소리 (0.148.0) ─────
@@ -2849,10 +2849,14 @@ function interceptT(x, y, spd) {
 }
 // 적 곧은 탄 탄속 상한 (0.140.4 잡몹 · 0.140.5 보스도, docs/적_탄속_가이드.md) — 어떤 적 탄도 이보다 빠르지 않게. 피할 수 있어야 하니까
 const MOB_SHOT_MAX = 115;
+// 적 곧은 탄 (0.151.0): 색은 모두 빨강 — 내 탄(파랑)과 가르는 게 먼저. 꼬리는 pixelfx enemy-trail 이 지나온 길 그대로 그림 (물결 · 나선도 휜 꼬리로 다음 자리를 짐작)
+const ESHOT_COL = '#ff3b3b';
+let eshotId = 0;
+const eTrail = (b, on) => window.PFX && !window.SIM_ACTIVE && window.PFX.loop('es' + b.id, 'etrail', on, b.x, b.y, {r: Math.round(b.r)});   // 머리 반지름 = 맞는 판정 반지름
 function fireShot(x, y, a, spd, dmg, r, col, range, A) {
   const mv = A && A.move && A.move !== 'line' ? {k: A.move, amp: A.amp || 16, w: A.w || 8} : null;   // 탄 길 (0.139.0)
   spd = Math.min(spd, MOB_SHOT_MAX);                             // 누가 쏘든 상한 (0.140.5)
-  G.eshots.push({x, y, bx: x, by: y, age: 0, mv, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd, r, dmg, col, life: range / spd});
+  G.eshots.push({id: ++eshotId, x, y, bx: x, by: y, age: 0, mv, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd, r, dmg, col: ESHOT_COL, life: range / spd});   // 적 곧은 탄은 모두 빨강 (0.151.0 — 쏜 적의 색은 안 씀)
 }
 function throwLob(x, y, tx, ty, T, aoe, dmg) {
   G.eshots.push({lob: true, x0: x, y0: y, x: tx, y: ty, t: 0, T, aoe, dmg});
@@ -3308,6 +3312,7 @@ function tickEshots(dt) {
     if (b.dead) continue;
     if ((p.x - b.x) ** 2 + (p.y + HIT_CY - b.y) ** 2 < (b.r + HITBOX) ** 2 && p.inv <= 0) { hurtPlayer(b.dmg, b); if (!b.killer) b.dead = true; }   // 쓰러뜨린 탄은 그 자리에 남김 (0.120.0)
   }
+  for (const b of G.eshots) if (b.id) eTrail(b, !b.dead);       // 꼬리: 살아 있으면 따라가고, 사라지면 꼬리만 사그라듦 (0.151.0)
   G.eshots = G.eshots.filter(b => !b.dead);
 }
 function drawEshots() {                                          // 떨어질 자리 (땅에): 붉은 원이 차오른다
@@ -3340,8 +3345,10 @@ function drawEshotsAir() {                                       // 날아가는
       ctx.restore();
       continue;
     }
-    ctx.fillStyle = b.col; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    if (!(b.id && window.PFX && !window.SIM_ACTIVE)) {             // 적 곧은 탄은 pixelfx 가 머리 · 꼬리를 그림 (0.151.0). 아군 탄 · pixelfx 없을 때만 동그라미
+      ctx.fillStyle = b.col; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
     if (b.killer) killerRing(b.x, b.y, b.r * 2.2);
   }
 }
