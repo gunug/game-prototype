@@ -255,6 +255,16 @@ if (window.top === window && innerWidth >= 600 && matchMedia('(pointer: fine)').
   #slotHud i.w{border-color:#e8c860}#slotHud i.s{border-color:#7cf}#slotHud i.pen{border-color:#e66}
   #slotHud i.e{background-color:rgba(20,22,30,.35);border-style:dashed;border-color:rgba(255,255,255,.25)}
   #slotHud i.drop{filter:grayscale(1);opacity:.45}
+  /* 타이틀 화면 (0.153.0): 처음 열면 이것부터 — 시작을 누르면 월드 선택. 위 정보칸까지 덮는다 */
+  #title{z-index:11;background:#0c0e13 url(images/world_1.png) center/cover no-repeat;justify-content:flex-end;padding-bottom:18vh;gap:14px}
+  #title::before{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(12,14,19,.25) 0%,rgba(12,14,19,.55) 45%,rgba(12,14,19,.95) 100%);pointer-events:none}
+  #title>*{position:relative}
+  #title h1{margin:0;font-size:54px;font-weight:900;letter-spacing:.12em;color:#fff;text-shadow:0 3px 0 #39f,0 6px 18px rgba(0,0,0,.8)}
+  #title .tsub{font-size:13px;color:#cdd;letter-spacing:.3em;text-shadow:0 1px 3px #000}
+  #title .tchars{display:flex;gap:6px;margin:6px 0}
+  #title .tchars img{width:58px;height:78px;object-fit:cover;object-position:top;border-radius:10px;border:2px solid #39f;background:#232634;box-shadow:0 2px 8px rgba(0,0,0,.6)}
+  #titleStart{font-size:20px;font-weight:800;padding:14px 56px;border-radius:12px;animation:tpulse 1.6s ease-in-out infinite}
+  @keyframes tpulse{0%,100%{box-shadow:0 0 0 0 rgba(51,153,255,.6)}50%{box-shadow:0 0 0 10px rgba(51,153,255,0)}}
   #ver{position:fixed;right:8px;bottom:6px;z-index:2147483647;font-size:11px;color:rgba(255,255,255,.55);pointer-events:none;font-variant-numeric:tabular-nums}
 </style>
 </head>
@@ -273,7 +283,14 @@ if (window.top === window && innerWidth >= 600 && matchMedia('(pointer: fine)').
 <canvas id="cv"></canvas>
 <div id="slotHud" hidden></div>
 
-<div class="overlay" id="worldSel">
+<div class="overlay" id="title">
+  <h1>서바이버</h1>
+  <div class="tsub">버티고 · 쏘고 · 살아남기</div>
+  <div class="tchars" id="titleChars"></div>
+  <div class="btns"><button id="titleStart">시작</button></div>
+  <div class="hint" id="titleHint">누르거나 Enter</div>
+</div>
+<div class="overlay" id="worldSel" hidden>
   <h2>서바이버</h2>
   <div class="hint" id="startHint">1단계 — 월드를 고른다. 방향키로 고르고 Enter (또는 1 · 2 · 3). WASD 로 피하고, 총은 저절로 쏜다.</div>
   <div class="sec">월드</div>
@@ -377,7 +394,7 @@ if (window.top === window && innerWidth >= 600 && matchMedia('(pointer: fine)').
 <script>
 'use strict';
 // 버전 — 업데이트마다 올린다. 기능 추가 = 가운데(0.x.0), 수정 · 작은 변경 = 끝(0.0.x). 기록은 docs/기능.md 의 '# 버전'
-const VERSION = '0.152.0';
+const VERSION = '0.153.0';
 const REGEN_T = 2;                    // 체력 재생 주기(초) — 초당 양 × 2 를 2초마다 (0.83.0)
 document.getElementById('ver').textContent = 'v' + VERSION;
 // ───── 소리 (0.148.0) ─────
@@ -1417,6 +1434,7 @@ addEventListener('keydown', e => {
     if (d) { e.preventDefault(); if (!(scr === 'levelup' && e.repeat)) navStep(d); }   // 레벨업: 누르고 있던 이동 키는 무시
     if (e.code === 'Enter' || e.code === 'Space' || e.code === 'NumpadEnter') { e.preventDefault(); if (!e.repeat) navConfirm(); return; }
   }
+  if (!$('title').hidden) return;                              // 타이틀: Enter · Space 만 (위에서 처리)
   if (!G) {                                                     // 월드 · 캐릭터 · 무기 선택: 숫자 1~9
     const dg = /^(Digit|Numpad)([1-9])$/.exec(e.code), i = dg ? +dg[2] - 1 : undefined;
     if (!$('subSel').hidden) { if (pickSubs[i]) newGame(pickWi, pickWid, pickSubs[i]); else if (e.code === 'Escape') backToWpn(); }
@@ -1576,6 +1594,7 @@ function togglePause() {
 // ───── 고르는 테두리 (커서) — 키보드 · 게임패드 · 화면 조이스틱 공통 ─────
 // 창마다 줄(행) 목록. 위아래 = 줄 바꿈, 좌우 = 줄 안에서 옆 칸. 결정 = 그 칸을 누른 것과 같다
 const NAV_ROWS = {
+  title:    ['#title .btns button'],
   worldSel: ['#worldList .world', '#worldSel .btns button'],
   pban:     ['#pbanList .pbTog', '#pban .btns button'],
   perm:     ['#perm .btns button'],
@@ -1594,7 +1613,7 @@ const NAV_ROWS = {
   sbook:    ['#sbook .btns button'],
   pbook:    ['#pbook .btns button'],
 };
-const NAV_ORDER = ['resetAsk', 'settings', 'pban', 'perm', 'info', 'foes', 'wbook', 'sbook', 'pbook', 'levelup', 'pause', 'over', 'clear', 'subSel', 'wpnSel', 'charSel', 'worldSel'];   // 겹치면 앞이 이긴다
+const NAV_ORDER = ['resetAsk', 'settings', 'pban', 'perm', 'info', 'foes', 'wbook', 'sbook', 'pbook', 'levelup', 'pause', 'over', 'clear', 'subSel', 'wpnSel', 'charSel', 'worldSel', 'title'];   // 겹치면 앞이 이긴다
 const nav = {scr: null, r: 0, cs: [], el: null, needNeutral: false, dir: null, hold: 0};
 const navScreen = () => NAV_ORDER.find(id => !$(id).hidden) || null;
 const navRows = () => (NAV_ROWS[nav.scr] || []).map(q => [...document.querySelectorAll(q)].filter(e => !e.disabled)).filter(r => r.length);   // 빈 줄(단추 없음)은 뺀다
@@ -1730,7 +1749,7 @@ function rmItems(scr) {
     return {up: ts.map(b => ({label: b.querySelector('span').textContent, on: b.classList.contains('on'), el: b, act: () => pbanToggle(b.dataset.id)})),
             down: [{label: '뒤로', el: $('pbanBack'), act: () => showWorlds()}]};
   }
-  if (scr === 'over' || scr === 'clear' || scr === 'pause' || scr === 'info' || scr === 'foes' || scr === 'perm' || scr === 'settings' || scr === 'resetAsk' || BOOKS.includes(scr)) {   // 확인형 — 긍정(다시하기 · 계속 · 다음 월드)은 위, 부정(data-neg: 나가기)은 아래
+  if (scr === 'title' || scr === 'over' || scr === 'clear' || scr === 'pause' || scr === 'info' || scr === 'foes' || scr === 'perm' || scr === 'settings' || scr === 'resetAsk' || BOOKS.includes(scr)) {   // 확인형 — 긍정(다시하기 · 계속 · 다음 월드)은 위, 부정(data-neg: 나가기)은 아래
     const bs = [...$(scr).querySelectorAll('.btns button')];
     // rmSuppress = 0: 앞서 끈 뒤의 클릭 막기가 이 클릭을 먹지 않게
     const item = b => ({label: b.textContent.replace(/\s*\([A-Z]\)$/, ''), disabled: b.disabled, el: b, act: () => { rmSuppress = 0; b.click(); }});
@@ -1800,7 +1819,7 @@ function rmEnd() {
   if (it && !it.disabled) it.act();
   rmSuppress = performance.now();                               // 뗀 자리의 클릭은 버린다 (act 안의 버튼 클릭은 막지 않게 뒤에)
 }
-['worldSel', 'perm', 'pban', 'settings', 'resetAsk', 'charSel', 'wpnSel', 'subSel', 'levelup', 'over', 'clear', 'pause', 'info', 'foes', 'wbook', 'sbook', 'pbook'].forEach(id => $(id).addEventListener('pointerdown', e => {
+['title', 'worldSel', 'perm', 'pban', 'settings', 'resetAsk', 'charSel', 'wpnSel', 'subSel', 'levelup', 'over', 'clear', 'pause', 'info', 'foes', 'wbook', 'sbook', 'pbook'].forEach(id => $(id).addEventListener('pointerdown', e => {
   if (rm.id !== null || (e.pointerType === 'mouse' && e.button !== 0)) return;
   rmStart(e.pointerId, e.clientX, e.clientY, id);
 }));
@@ -4919,7 +4938,9 @@ function loop(now) {
   draw(); if (G && G.opening) drawOpening(); hud();
   requestAnimationFrame(loop);
 }
-showWorlds();
+// 타이틀 화면 (0.153.0): 시작 → 월드 선택. 고를 수 있는 캐릭터 얼굴을 늘어놓는다
+$('titleChars').innerHTML = pickChars.slice(0, 4).map(i => `<img src="images/portrait_${CHARACTERS[i].sprite}.png?v=${VERSION}" alt="" onerror="this.remove()">`).join('');
+$('titleStart').onclick = () => { audioInit(); $('title').hidden = true; showWorlds(); };
 requestAnimationFrame(loop);
 window.__G = () => G;   // 디버그
 window.__nav = () => ({scr: nav.scr, r: nav.r, cs: nav.cs.slice(), el: nav.el && (nav.el.id || nav.el.innerText.split('\n')[0])});
