@@ -33,7 +33,7 @@ import * as firework from "./src/fx/explosions/firework-burst.js";
 // 게임 이름 → [효과, 같은 이름 최소 간격(초), 동시에 살아 있을 수 있는 수]
 const KIND = {
   hit: [hitSpark, 0.06, 12], crit: [critHit, 0.12, 6], hurt: [bluntHit, 0.2, 2], kill: [poof, 0.05, 8],
-  pow: [pow, 0.08, 3], boss: [pow, 0, 4], heart: [heart, 0.2, 3], loot: [loot, 0.5, 3], portal: [portal, 0.5, 3],   // 보스 죽음도 POW (big-explosion 은 한 프레임 9ms 라 뺌)
+  pow: [pow, 0.08, 3], boss: [pow, 0, 4], heart: [heart, 0.2, 3], loot: [loot, 0.5, 3, 2.4], portal: [portal, 0.5, 3],   // 보스 죽음도 POW (big-explosion 은 한 프레임 9ms 라 뺌)
   // 무기마다 (0.149.1)
   mpist: [muzzlePistol, 0.12, 3], mshot: [muzzleShotgun, 0.3, 2], bimp: [bulletImp, 0.07, 6], rico: [ricochet, 0.08, 6], zap: [zapHit, 0.12, 4],
   spin: [spinSlash, 0.25, 2], block: [shieldBlock, 0.15, 3], land: [heavyLanding, 0.2, 2], frame: [impactFrame, 0.3, 2], mana: [manaBurst, 0.3, 2],
@@ -58,13 +58,15 @@ window.PFX = {
     if (clock - (last[k] ?? -9) < K[1]) return;
     if (ly.FX.filter(f => f.k === k).length >= K[2]) return;
     last[k] = clock;
-    ly.FX.push(mk(k, ly, x, y, o));
+    const f = mk(k, ly, x, y, o);
+    if (f.meta.loop) f.life = o.life ?? K[3] ?? f.meta.duration;   // 반복 이펙트를 spawn 으로 띄우면 한 바퀴(또는 K[3]초) 뒤 저절로 꺼짐 — 안 그러면 영영 남음 (0.150.1)
+    ly.FX.push(f);
   },
   // ui: true 면 화면 층만, 아니면 월드 층만 (월드는 게임이 돌 때만 흐름)
   tick(dt, ui) {
     if (!ui) clock += dt;
     for (const ly of ui ? [L.uiBack, L.ui] : [L.world]) {
-      for (const f of ly.FX) f.update(dt);
+      for (const f of ly.FX) { f.update(dt); if (f.life && !f.ending && (f.age = (f.age || 0) + dt) >= f.life) { f.ending = true; f.stop(); } }
       for (let i = ly.FX.length - 1; i >= 0; i--) if (ly.FX[i].done()) ly.FX.splice(i, 1);
     }
   },
