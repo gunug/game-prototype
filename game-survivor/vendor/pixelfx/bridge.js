@@ -25,6 +25,10 @@ import * as implosion from "./src/fx/explosions/implosion.js";
 import * as plasmaExp from "./src/fx/explosions/plasma-explosion.js";
 import * as flamethrower from "./src/fx/fire/flamethrower.js";
 import * as acidSplash from "./src/fx/nature/acid-splash.js";
+// 상자 열림 (0.150.0)
+import * as collectBurst from "./src/fx/pickups/collect-burst.js";
+import * as sunburst from "./src/fx/holy/sunburst.js";
+import * as firework from "./src/fx/explosions/firework-burst.js";
 
 // 게임 이름 → [효과, 같은 이름 최소 간격(초), 동시에 살아 있을 수 있는 수]
 const KIND = {
@@ -34,56 +38,71 @@ const KIND = {
   mpist: [muzzlePistol, 0.12, 3], mshot: [muzzleShotgun, 0.3, 2], bimp: [bulletImp, 0.07, 6], rico: [ricochet, 0.08, 6], zap: [zapHit, 0.12, 4],
   spin: [spinSlash, 0.25, 2], block: [shieldBlock, 0.15, 3], land: [heavyLanding, 0.2, 2], frame: [impactFrame, 0.3, 2], mana: [manaBurst, 0.3, 2],
   implode: [implosion, 0.3, 2], plasma: [plasmaExp, 0.25, 2], acid: [acidSplash, 0.2, 4], flame: [flamethrower, 0, 3],
+  // 상자 열림 (0.150.0) — 화면(UI) 층
+  cburst: [collectBurst, 0, 2], sun: [sunburst, 0, 1], firework: [firework, 0, 2],
 };
-const FX = [], last = {}, LOOPS = {};
-let frame = null, img = null, off = null, octx = null, clock = 0, seed = 1;
+// 층 (0.150.0): world = 월드 좌표 · 1배 / uiBack · ui = 화면 좌표 · Z배 크게 (상자 열림 연출 — 뒤: 햇살 · 불꽃놀이, 앞: 반짝 터짐)
+//   spawn · loop 의 옵션 layer 로 고름 (없으면 world). 화면 층은 x, y 를 화면 px 로 받는다
+const UIZ = 2;
+const mkLayer = z => ({ z, FX: [], LOOPS: {}, frame: null, img: null, off: null, octx: null });
+const L = { world: mkLayer(1), uiBack: mkLayer(UIZ), ui: mkLayer(UIZ) };
+const last = {};
+let clock = 0, seed = 1;
+const layerOf = o => L[o && o.layer] || L.world;
+const mk = (k, ly, x, y, o) => { const K = KIND[k]; const { layer, ...rest } = o; const f = createFx(K[0], { x: Math.round(x / ly.z), y: Math.round(y / ly.z), seed: seed++, ...rest }); f.k = k; return f; };
 
 window.PFX = {
   spawn(k, x, y, o = {}) {
     const K = KIND[k]; if (!K) return;
+    const ly = layerOf(o);
     if (clock - (last[k] ?? -9) < K[1]) return;
-    if (FX.filter(f => f.k === k).length >= K[2]) return;
+    if (ly.FX.filter(f => f.k === k).length >= K[2]) return;
     last[k] = clock;
-    const fx = createFx(K[0], { x: Math.round(x), y: Math.round(y), seed: seed++, ...o });
-    fx.k = k; FX.push(fx);
+    ly.FX.push(mk(k, ly, x, y, o));
   },
-  tick(dt) {
-    clock += dt;
-    for (const f of FX) f.update(dt);
-    for (let i = FX.length - 1; i >= 0; i--) if (FX[i].done()) FX.splice(i, 1);
+  // ui: true 면 화면 층만, 아니면 월드 층만 (월드는 게임이 돌 때만 흐름)
+  tick(dt, ui) {
+    if (!ui) clock += dt;
+    for (const ly of ui ? [L.uiBack, L.ui] : [L.world]) {
+      for (const f of ly.FX) f.update(dt);
+      for (let i = ly.FX.length - 1; i >= 0; i--) if (ly.FX[i].done()) ly.FX.splice(i, 1);
+    }
   },
-  // 이어지는 이펙트 (화염방사기 불길): 켜진 동안 자리 · 각도를 따라가고, 꺼지면 천천히 사라짐 (0.149.1)
+  // 이어지는 이펙트 (화염방사기 불길 · 상자 햇살): 켜진 동안 자리 · 각도를 따라가고, 꺼지면 천천히 사라짐 (0.149.1)
   loop(key, k, on, x, y, o = {}) {
-    let f = LOOPS[key];
-    if (f && (f.done() || !FX.includes(f))) { f = null; delete LOOPS[key]; }
-    if (!on) { if (f) { f.stop(); delete LOOPS[key]; } return; }
-    if (!f) { const K = KIND[k]; if (!K) return; f = createFx(K[0], {x: Math.round(x), y: Math.round(y), seed: seed++, ...o}); f.k = k; FX.push(f); LOOPS[key] = f; }
-    f.options.x = Math.round(x); f.options.y = Math.round(y); Object.assign(f.options, o);
+    const ly = layerOf(o);
+    let f = ly.LOOPS[key];
+    if (f && (f.done() || !ly.FX.includes(f))) { f = null; delete ly.LOOPS[key]; }
+    if (!on) { if (f) { f.stop(); delete ly.LOOPS[key]; } return; }
+    if (!f) { if (!KIND[k]) return; f = mk(k, ly, x, y, o); ly.FX.push(f); ly.LOOPS[key] = f; }
+    const { layer, ...rest } = o;
+    f.options.x = Math.round(x / ly.z); f.options.y = Math.round(y / ly.z); Object.assign(f.options, rest);
   },
-  clear() { FX.length = 0; for (const k in LOOPS) delete LOOPS[k]; },
-  count() { return FX.length; },
-  // 월드 좌표로 그려진 상태(ctx 가 translate(ox, oy))에서 부름 — 화면 왼쪽 위 = 월드 (-ox, -oy)
+  clear(ui) { for (const ly of ui ? [L.uiBack, L.ui] : [L.world]) { ly.FX.length = 0; for (const k in ly.LOOPS) delete ly.LOOPS[k]; } },
+  count(ui) { return ui ? L.uiBack.FX.length + L.ui.FX.length : L.world.FX.length; },
+  // 월드 층: 월드로 translate(ox, oy) 된 상태에서 부름 — 화면 왼쪽 위 = 월드 (-ox, -oy)
+  // 화면 층: draw(ctx, 0, 0, W, H, 'uiBack' | 'ui') — 화면 좌표 상태에서
   //   화면 전체가 아니라 살아 있는 이펙트들이 차지하는 네모(meta.size · origin 의 합)만 버퍼로 — 합치기(composite) 비용을 줄임
-  draw(ctx, ox, oy, W, H) {
-    if (!FX.length) return;
+  draw(ctx, ox, oy, W, H, name = 'world') {
+    const ly = L[name], FX = ly.FX, z = ly.z; if (!FX.length) return;
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const f of FX) {
       const m = f.meta, sz = m.size || [128, 128], og = m.origin || [sz[0] / 2, sz[1] / 2], o = f.options, fl = o.flip;
       const lx = o.x - (fl ? sz[0] - og[0] : og[0]), ty = o.y - og[1];
       x0 = Math.min(x0, lx); y0 = Math.min(y0, ty); x1 = Math.max(x1, lx + sz[0]); y1 = Math.max(y1, ty + sz[1]);
     }
-    x0 = Math.max(x0, -ox) | 0; y0 = Math.max(y0, -oy) | 0; x1 = Math.ceil(Math.min(x1, -ox + W)); y1 = Math.ceil(Math.min(y1, -oy + H));
+    x0 = Math.floor(Math.max(x0, -ox / z)); y0 = Math.floor(Math.max(y0, -oy / z)); x1 = Math.ceil(Math.min(x1, (-ox + W) / z)); y1 = Math.ceil(Math.min(y1, (-oy + H) / z));
     const w = x1 - x0, h = y1 - y0; if (w <= 0 || h <= 0) return;
-    if (!frame || frame.w !== w || frame.h !== h) {
-      frame = createFrame(w, h); img = new ImageData(w, h);
-      if (!off) { off = document.createElement("canvas"); octx = off.getContext("2d"); }
-      off.width = w; off.height = h;
+    if (!ly.frame || ly.frame.w !== w || ly.frame.h !== h) {
+      ly.frame = createFrame(w, h); ly.img = new ImageData(w, h);
+      if (!ly.off) { ly.off = document.createElement("canvas"); ly.octx = ly.off.getContext("2d"); }
+      ly.off.width = w; ly.off.height = h;
     }
-    frame.ox = x0; frame.oy = y0;
-    clearFrame(frame);
-    for (const f of FX) f.draw(frame);
-    composite(frame, img.data, null);
-    octx.putImageData(img, 0, 0);
-    ctx.save(); ctx.imageSmoothingEnabled = false; ctx.drawImage(off, x0, y0, w, h); ctx.restore();
+    ly.frame.ox = x0; ly.frame.oy = y0;
+    clearFrame(ly.frame);
+    for (const f of FX) f.draw(ly.frame);
+    composite(ly.frame, ly.img.data, null);
+    ly.octx.putImageData(ly.img, 0, 0);
+    ctx.save(); ctx.imageSmoothingEnabled = false; ctx.drawImage(ly.off, x0 * z, y0 * z, w * z, h * z); ctx.restore();
   },
 };

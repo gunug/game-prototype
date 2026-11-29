@@ -194,8 +194,7 @@ if (window.top === window && innerWidth >= 600 && matchMedia('(pointer: fine)').
   #radial.cancel .rc{stroke:#f66}
   #radial.cancel .rct{fill:#f99}
   #cards{flex-wrap:nowrap;padding:0 10px;max-width:100%}
-  #cards.pop .up{animation:cardPop .45s cubic-bezier(.2,1.4,.4,1) both} #cards.pop .up:nth-child(2){animation-delay:.07s} #cards.pop .up:nth-child(3){animation-delay:.14s}
-  @keyframes cardPop{from{transform:translateY(80px) scale(.3) rotate(-8deg);opacity:0}to{transform:none;opacity:1}}   /* 상자에서 튀어나오는 카드 (0.141.0) */
+  #levelup.fromChest{background:transparent}   /* 상자 열림 (0.150.0): 어둡게 · 열린 상자 · 햇살은 캔버스가 그림 — 카드는 상자에서 날아 나옴 (cardsFromChest) */
   /* 좁은 화면: 카드를 세로로 쌓고 줄인다 (아래 규칙보다 뒤에 있어야 이긴다) */
   @media (max-width:700px){.char{width:120px}.world{width:200px}#worldSel{padding-top:44px}.cards{flex-direction:column;gap:10px}.up{width:min(80vw,280px);padding:10px}.up .key{width:28px;height:28px;line-height:26px;font-size:15px;margin-bottom:4px}.up .lv{margin:2px 0 4px}#cards{flex-direction:row;gap:8px;width:100%}#cards .up{width:auto;flex:1 1 0;min-width:0;padding:8px 6px}#cards .nm{font-size:14px}#cards .ds{font-size:11px}.top{gap:8px;font-size:12px}.top .hint{display:none}.stats{font-size:10px}}
   /* 월드 · 캐릭터 · 출발 무기: 늘 1행 N열 (스크롤 · 줄바꿈 없이 칸을 줄여 한 줄에) — 방사형 메뉴 위 절반 왼→오른과 맞춘다 */
@@ -374,11 +373,11 @@ if (window.top === window && innerWidth >= 600 && matchMedia('(pointer: fine)').
   <div class="btns"><button class="sub" id="infoClose" data-neg>닫기</button></div>
 </div>
 
-<script type="module" src="vendor/pixelfx/bridge.js"></script>   <!-- 픽셀 이펙트 (0.149.0, patch-gg/pixelfx MIT) -->
+<script type="module" src="vendor/pixelfx/bridge.js?v=0.150.0"></script>   <!-- 픽셀 이펙트 (0.149.0, patch-gg/pixelfx MIT) · ?v= 는 bridge.js 를 고칠 때 올림 (캐시) -->
 <script>
 'use strict';
 // 버전 — 업데이트마다 올린다. 기능 추가 = 가운데(0.x.0), 수정 · 작은 변경 = 끝(0.0.x). 기록은 docs/기능.md 의 '# 버전'
-const VERSION = '0.149.2';
+const VERSION = '0.150.0';
 const REGEN_T = 2;                    // 체력 재생 주기(초) — 초당 양 × 2 를 2초마다 (0.83.0)
 document.getElementById('ver').textContent = 'v' + VERSION;
 // ───── 소리 (0.148.0) ─────
@@ -1980,7 +1979,7 @@ function choose(i, click) {
 }
 const PICK_INV = 1;                                              // 업그레이드 · 상자를 고른 뒤 무적 (초)
 function closePicks() {
-  $('levelup').hidden = true;
+  $('levelup').hidden = true; endOpenShow();                     // 열린 상자 · 햇살 치움 (0.150.0)
   G.mode = 'play';
   G.p.inv = Math.max(G.p.inv, PICK_INV);                         // 고른 직후 무적 (0.122.0) — 깜빡임으로 보임
   const P = G.p;
@@ -2027,52 +2026,85 @@ function openBossChest() {
   G.pickKind = 'boss'; G.pickUse = {reroll: 0, ban: 0}; G.banMode = false;
   showPicks(picks, '보스 상자');
 }
-// ── 상자 열림 연출 (0.141.0) ── 엘리트 · 보스 · 무기 상자 모두: 화면 가운데에 크게 — 달그락(OPEN_SHAKE) → 뚜껑 열림(OPEN_POP) → 카드가 튀어나옴(OPEN_CARD) → 고르기 창
-//   그동안 게임은 멈춤 (G.mode = 'opening'). 고르기 창의 카드도 튀어나오며 나타남 (.pop)
-const OPEN_SHAKE = 0.7, OPEN_POP = 0.15, OPEN_CARD = 0.45, OPEN_T = OPEN_SHAKE + OPEN_POP + OPEN_CARD;
+// ── 상자 열림 연출 (0.141.0 · 0.150.0) ── 엘리트 · 보스 · 무기 상자 모두: 화면 아래쪽에 크게 — 달그락(OPEN_SHAKE) → 뚜껑 열림(OPEN_POP) → 고르기 카드가 상자에서 직접 날아 나옴
+//   열리는 순간 pixelfx: 반짝 터짐(collect-burst) · 뒤에 도는 햇살(sunburst) · 보스 상자는 불꽃놀이(firework-burst) — 색은 상자 색 (0.150.0)
+//   고르는 동안에도 열린 상자 · 햇살은 고르기 창 뒤에 그대로 (G.opening.show). 고르면 사라짐
+//   그동안 게임은 멈춤 (G.mode = 'opening' → 'levelup')
+const OPEN_SHAKE = 0.7, OPEN_POP = 0.15, OPEN_T = OPEN_SHAKE + OPEN_POP;
+const openPos = () => ({x: W / 2, y: Math.min(H - 90, H * 0.8)});   // 상자 자리 (화면) — 카드가 위로 솟아 나오게 아래쪽
+const openCol = o => o.kind === 'boss' ? BOSS_CHEST_COL : o.kind === 'wbox' ? WBOX_COL : gradeCol(o.g);
+function colRamp(hex) {                                          // 상자 색 → 어두움…색…흰 8단 (pixelfx palette)
+  const c = parseInt(hex.slice(1), 16), r = c >> 16, g = c >> 8 & 255, b = c & 255;
+  const m = (k, t) => '#' + [r, g, b].map(v => Math.round(t ? v + (255 - v) * k : v * k).toString(16).padStart(2, '0')).join('');
+  return [m(0.12), m(0.28), m(0.5), m(0.75), m(1), m(0.35, 1), m(0.7, 1), '#ffffff'];
+}
 function startOpen(kind, x, y, g = 1, w = null) {
+  if (window.PFX) window.PFX.clear(true);
   G.opening = {kind, x, y, g, w, t: 0}; G.mode = 'opening'; joy.id = null;
 }
 function tickOpening(dt) {
   const o = G.opening; if (!o) return;
   const t0 = o.t; o.t += dt;
+  if (o.show) return;                                            // 고르는 중: 상자 · 햇살만 그대로
   if (o.t < OPEN_SHAKE) sfx('rattle', 0.6 + 0.4 * o.t / OPEN_SHAKE);   // 달그락 (0.148.0)
-  if (t0 < OPEN_SHAKE && o.t >= OPEN_SHAKE) sfx('open');
-  if (t0 < OPEN_SHAKE + OPEN_POP && o.t >= OPEN_SHAKE + OPEN_POP) sfx('cardpop');
+  if (t0 < OPEN_SHAKE && o.t >= OPEN_SHAKE) {                    // 뚜껑 열림: 반짝 터짐 · 햇살 · (보스) 불꽃놀이
+    sfx('open');
+    const P = openPos(), pal = colRamp(openCol(o));
+    pfx('cburst', P.x, P.y - 24, {layer: 'ui', palette: pal});
+    if (window.PFX && !window.SIM_ACTIVE) window.PFX.loop('chestSun', 'sun', true, P.x, P.y - 30, {layer: 'uiBack', palette: pal, rays: o.kind === 'chest' ? 8 : 12});
+    if (o.kind === 'boss') { pfx('firework', P.x - 60, P.y - 250, {layer: 'uiBack', seed: 5}); setTimeout(() => G && G.opening && pfx('firework', P.x + 60, P.y - 300, {layer: 'uiBack', seed: 9}), 350); }
+  }
   if (o.t < OPEN_T) return;
-  G.opening = null; G.mode = 'play';
+  sfx('cardpop');
+  o.show = true; G.mode = 'play';
   if (o.kind === 'boss') openBossChest(); else if (o.kind === 'wbox') openWbox(o.w); else openChest();
-  $('cards').classList.add('pop'); setTimeout(() => $('cards').classList.remove('pop'), 600);
+  if (G.mode !== 'levelup') { endOpenShow(); return; }           // 빈 상자 등 — 고르기 창이 안 뜸
+  $('levelup').classList.add('fromChest');
+  G.inputLock = Math.max(G.inputLock, 0.7);                      // 카드가 날아오는 동안은 못 고름
+  cardsFromChest();
+}
+function endOpenShow() {
+  if (G && G.opening && G.opening.show) G.opening = null;
+  if (window.PFX) window.PFX.loop('chestSun', 'sun', false, 0, 0, {layer: 'uiBack'});
+  $('levelup').classList.remove('fromChest');
+}
+// 카드가 상자 입구에서 작게 나와 제 자리로 날아감 (Web Animations) — 하나씩 조금 늦게, 도착하면 상자 색으로 번쩍
+function cardsFromChest() {
+  const P = openPos(), col = openCol(G.opening);
+  const cards = [...$('cards').children];
+  for (const el of [$('luTitle'), $('luBtns'), $('luHint')]) el && el.animate([{opacity: 0}, {opacity: 0, offset: 0.5}, {opacity: 1}], {duration: 900, easing: 'ease-out'});
+  cards.forEach((el, i) => {
+    const r = el.getBoundingClientRect(), dx = P.x - (r.left + r.width / 2), dy = P.y - 20 - (r.top + r.height / 2);
+    const rot = (i - (cards.length - 1) / 2) * 14;
+    el.animate([
+      {transform: `translate(${dx}px,${dy}px) scale(.12) rotate(${rot * 2}deg)`, opacity: 0, offset: 0},
+      {transform: `translate(${dx}px,${dy}px) scale(.18) rotate(${rot * 2}deg)`, opacity: 1, offset: 0.06, easing: 'cubic-bezier(.2,.7,.4,1)'},   // 상자 입구에서 위로 솟음
+      {transform: `translate(${dx * 0.45}px,${dy * 0.45 - 70}px) scale(.7) rotate(${rot}deg)`, opacity: 1, offset: 0.5, easing: 'cubic-bezier(.3,0,.3,1.3)'},   // 제 자리로 내려앉으며 살짝 넘침
+      {transform: 'none', opacity: 1, offset: 1}],
+      {duration: 720, delay: i * 110, fill: 'backwards'});
+    el.animate([{boxShadow: `0 0 0 0 ${col}`}, {boxShadow: `0 0 26px 6px ${col}`, offset: 0.25}, {boxShadow: '0 0 0 0 transparent'}], {duration: 600, delay: 720 + i * 110, easing: 'ease-out'});
+  });
 }
 function drawOpening() {
   const o = G.opening; if (!o) return;
-  const t = o.t, cx = W / 2, cy = H / 2 + 30, open = t >= OPEN_SHAKE;
+  const t = o.t, P = openPos(), cx = P.x, cy = P.y, open = t >= OPEN_SHAKE;
   ctx.save(); ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-  ctx.fillStyle = `rgba(6,8,12,${Math.min(0.6, t * 2)})`; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = `rgba(6,8,12,${Math.min(0.68, t * 2)})`; ctx.fillRect(0, 0, W, H);
+  if (window.PFX) window.PFX.draw(ctx, 0, 0, W, H, 'uiBack');   // 햇살 · 불꽃놀이 — 상자 뒤
+  ctx.save();
   const k = Math.min(1, t / 0.2), sc = 2.6 + 0.4 * k;            // 커지며 나타남
   const sh = open ? 0 : Math.sin(t * 46) * (0.06 + 0.16 * t / OPEN_SHAKE);   // 달그락: 갈수록 세게
   const hop = open ? 0 : Math.abs(Math.sin(t * 23)) * 3 * t / OPEN_SHAKE;
   ctx.translate(cx, cy - hop); ctx.rotate(sh); ctx.scale(sc, sc);
-  const col = o.kind === 'boss' ? BOSS_CHEST_COL : o.kind === 'wbox' ? WBOX_COL : gradeCol(o.g);
-  if (open) {                                                    // 열린 순간 빛
-    const f = Math.min(1, (t - OPEN_SHAKE) / OPEN_POP);
-    ctx.save(); ctx.globalAlpha = 0.5 * (1 - Math.max(0, (t - OPEN_SHAKE - OPEN_POP) / OPEN_CARD) * 0.6);
-    const gr = ctx.createRadialGradient(0, -10, 2, 0, -10, 40 * f + 10); gr.addColorStop(0, '#fff'); gr.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(0, -10, 50, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+  const col = openCol(o);
+  if (!open) {                                                   // 달그락 중: 틈으로 새는 빛 (갈수록 셈)
+    ctx.save(); ctx.globalAlpha = 0.25 + 0.5 * t / OPEN_SHAKE * (0.6 + 0.4 * Math.sin(t * 30));
+    const gr = ctx.createRadialGradient(0, -6, 1, 0, -6, 22); gr.addColorStop(0, col); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = gr; ctx.fillRect(-24, -28, 48, 44); ctx.restore();
   }
   if (o.kind === 'boss') drawBossChest(0, 0, t, open); else if (o.kind === 'wbox') drawWbox(0, 0, open); else drawChest(0, 0, col, open);
   ctx.restore();
-  if (t > OPEN_SHAKE + OPEN_POP) {                               // 카드가 튀어나옴: 상자에서 위로 솟으며 커짐 + 살짝 돎
-    const c = Math.min(1, (t - OPEN_SHAKE - OPEN_POP) / OPEN_CARD), e = 1 - (1 - c) ** 3;
-    const w = 46 + 44 * e, h = w * 1.4, x = cx, y = cy - 20 - 150 * e;
-    ctx.save(); ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.translate(x, y); ctx.rotate((1 - e) * 0.6);
-    ctx.shadowColor = col; ctx.shadowBlur = 18; ctx.fillStyle = '#232634'; ctx.strokeStyle = col; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.roundRect(-w / 2, -h / 2, w, h, 8); ctx.fill(); ctx.stroke(); ctx.shadowBlur = 0;
-    const img = o.kind === 'wbox' ? WEAPON_IMG[o.w] : null;
-    if (img) { const iw = w * 0.8, ih = iw * img.height / img.width; ctx.drawImage(img, -iw / 2, -ih / 2, iw, ih); }
-    else { ctx.fillStyle = col; ctx.font = `bold ${Math.round(w * 0.5)}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('?', 0, 2); }
-    ctx.restore();
-  }
+  if (window.PFX) window.PFX.draw(ctx, 0, 0, W, H, 'ui');       // 반짝 터짐 — 상자 앞
   ctx.restore();
 }
 // ── 야구방망이 (0.143.0) ──
@@ -4869,7 +4901,9 @@ function loop(now) {
     }
     else if (G.mode === 'play') update(dt);
     else if (G.mode === 'opening') tickOpening(dt);
-    if (window.PFX && (G.mode === 'play' || G.dying)) window.PFX.tick(G.dying ? dt * DIE_SLOW : dt);   // 픽셀 이펙트는 게임이 돌 때만 (0.149.0)             // 상자 열림 연출 (0.141.0)
+    if (window.PFX && (G.mode === 'play' || G.dying)) window.PFX.tick(G.dying ? dt * DIE_SLOW : dt);
+    if (G.opening && G.opening.show) G.opening.t += dt;          // 고르는 동안 상자 연출 시간 (0.150.0)
+    if (window.PFX) window.PFX.tick(dt, true);                   // 화면 층 (상자 열림) 은 늘 흐름   // 픽셀 이펙트는 게임이 돌 때만 (0.149.0)             // 상자 열림 연출 (0.141.0)
     if (G.mode === 'levelup') G.inputLock -= dt;
   }
   draw(); if (G && G.opening) drawOpening(); hud();
