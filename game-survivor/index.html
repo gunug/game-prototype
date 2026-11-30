@@ -397,7 +397,7 @@ if (window.top === window && innerWidth >= 600 && matchMedia('(pointer: fine)').
 <script>
 'use strict';
 // 버전 — 업데이트마다 올린다. 기능 추가 = 가운데(0.x.0), 수정 · 작은 변경 = 끝(0.0.x). 기록은 docs/기능.md 의 '# 버전'
-const VERSION = '0.156.0';
+const VERSION = '0.156.1';
 const REGEN_T = 2;                    // 체력 재생 주기(초) — 초당 양 × 2 를 2초마다 (0.83.0)
 document.getElementById('ver').textContent = 'v' + VERSION;
 // ───── 소리 (0.148.0) ─────
@@ -3926,10 +3926,10 @@ function chainBullet(b, e) {
 }
 
 // ───── 갱신 ─────
-// ── 몹 합치기 (0.156.0) ── 렉 줄이기: 같은 종류 · 같은 단계 잡몹 둘이 몸이 닿으면 하나로 (1+1=2단 · 2+2=3단 · 3+3=4단)
+// ── 몹 합치기 (0.156.0) ── 렉 줄이기: 같은 종류 · 같은 단계 잡몹 둘이 몸이 닿으면 하나로 (1+1=2단 · 2+2=3단 · … 끝 없음)
 //   체력 · 최대 체력 · 경험치 · 처치 수(n)는 합. 피해(몸 · 탄)는 단계마다 ×MERGE.dmg, 크기는 ×MERGE.size. 엘리트 · 보스 · 보스가 부른 몹 · 공중 · 갈라진 직후는 안 합침
 //   지금은 '닿은 것' 끼리만 (MERGE.pad = 닿음 판정 여유 px). 너무 안 합쳐지면 pad 를 늘린다
-const MERGE = {max: 4, dmg: 1.3, size: 1.15, pad: 1};
+const MERGE = {max: Infinity, dmg: 1.3, size: 1.15, pad: 1};   // 0.156.1: 단계 끝 없음 (그 전 4)
 const mergeOk = e => !e.dead && !e.boss && e.elite == null && !e.summon && !e.air && !(e.inv > 0) && !e.wboss && (e.mlv || 1) < MERGE.max;
 function mergeMobs(grid, CELL) {
   for (const e of G.enemies) {
