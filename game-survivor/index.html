@@ -423,11 +423,11 @@ if (window.top === window && innerWidth >= 600 && matchMedia('(pointer: fine)').
   <div class="btns"><button class="sub" id="infoClose" data-neg>닫기</button></div>
 </div>
 
-<script type="module" src="vendor/pixelfx/bridge.js?v=0.167.0"></script>   <!-- 픽셀 이펙트 (0.149.0, patch-gg/pixelfx MIT) · ?v= 는 bridge.js 를 고칠 때 올림 (캐시) -->
+<script type="module" src="vendor/pixelfx/bridge.js?v=0.168.0"></script>   <!-- 픽셀 이펙트 (0.149.0, patch-gg/pixelfx MIT) · ?v= 는 bridge.js 를 고칠 때 올림 (캐시) -->
 <script>
 'use strict';
 // 버전 — 업데이트마다 올린다. 기능 추가 = 가운데(0.x.0), 수정 · 작은 변경 = 끝(0.0.x). 기록은 docs/기능.md 의 '# 버전'
-const VERSION = '0.167.0';
+const VERSION = '0.168.0';
 const REGEN_T = 2;                    // 체력 재생 주기(초) — 초당 양 × 2 를 2초마다 (0.83.0)
 document.getElementById('ver').textContent = 'v' + VERSION;
 // ───── 소리 (0.148.0) ─────
@@ -587,6 +587,11 @@ const BOSSES = {
 const BLEAP_AIM = 0.6, BLEAP_FLY = 0.4, BLEAP_AOE = 70, BLEAP_DMG = 200;   // 보스 도약
 const BEAM_AIM = 1.0, BEAM_T = 0.7, BEAM_SWEEP = 0.9, BEAM_LEN = 620, BEAM_W = 14, BEAM_DMG = 160;   // 빔: 예고 1초 → 0.7초 동안 ±0.45 rad 쓸기
 const ARAIN_N = 6, ARAIN_T = 0.9, ARAIN_AOE = 30, ARAIN_DMG = 60;   // 산성 비: 떨어질 곳 예고 → 웅덩이
+// 오브제 탄 (0.168.0): 중간 · 최종 보스 모두 — 기술을 고를 때 RELIC.p 확률로 이것. 예고(aim) 동안 기를 모음 → 전방향 n 발 × 2 바퀴(반 칸 엇갈림), 아주 느림
+//   보스마다 물건이 다름 (pixelfx projectiles/boss-relic). 피해는 부채꼴 탄과 같음. 야구방망이로 되받아칠 수 있음
+const RELIC = {p: 0.1, n: 12, waves: 2, gap: 0.6, aim: 0.9, spd: 55, r: 8, dmg: 120, range: 900};
+const RELIC_KIND = {mid: 'tire', final: 'crown', mortar: 'shell', general: 'medal', exp: 'flask', director: 'gear'};
+const RELIC_NM = {tire: '타이어', crown: '왕관', shell: '포탄', medal: '훈장', flask: '시험관', gear: '톱니'};
 const LOB_N = 5, LOB_T = 1.2, LOB_AOE = 50, LOB_DMG = 180;
 // 수류탄 비 배치 (0.85.1): 가운데 하나 + 둘레 LOB_N-1 개를 고르게. 원끼리 LOB_GAP 이상 띄워 사이로 빠져나갈 틈 (주인공 지름 28)
 const LOB_GAP = 40, LOB_RING = 2 * LOB_AOE + LOB_GAP;   // 가운데 ↔ 둘레 중심 거리 140 — 둘레끼리는 이보다 멀다 (4개면 198)
@@ -1584,7 +1589,7 @@ $('infoBtn').onclick = openInfo;
 $('infoClose').onclick = closeInfo;
 
 // 적 창 (0.85.0): 지금까지 만든 적 전부 — 월드마다 잡몹(나오는 때 차례) · 보스. 판 중이면 멈추고, 닫으면 다시
-const PAT_NM = {charge: '돌진', slam: '내려찍기', summon: '부르기', lob: '수류탄 비', volley: '부채꼴 탄', leap3: '연속 도약', leap: '도약', summonSplit: '분열 부르기', beam: '빔', acidRain: '산성 비'};
+const PAT_NM = {relic: '오브제 탄', charge: '돌진', slam: '내려찍기', summon: '부르기', lob: '수류탄 비', volley: '부채꼴 탄', leap3: '연속 도약', leap: '도약', summonSplit: '분열 부르기', beam: '빔', acidRain: '산성 비'};
 function foeSpecial(T) {
   if (T.shot) return `곧은 탄 — 사거리 ${T.shot.range} 안이면 서서 ${T.shot.cd}초마다, 걷는 방향을 앞질러 쏨 · 탄속 ${T.shot.spd} · 피해 ${dmx(T.shot.dmg)}`;
   if (T.lob) return `곡사 — 사거리 ${T.lob.range} 안이면 서서 ${T.lob.cd}초마다, 걷는 방향을 앞질러 던짐 · 반지름 ${T.lob.aoe} · 피해 ${dmx(T.lob.dmg)}`;
@@ -1605,7 +1610,7 @@ function openFoes() {
           <div class="fs">체력 ${dmx(T.hp)} · 방어 ${T.def} · 이동 ${T.spd} · 피해 ${dmx(T.dmg)} · 경험치 ${T.xp}</div><div class="fx">${foeSpecial(T)}</div></div></div>`; }).join('')
     + Wd.bosses.map(b => { const B = BOSSES[b.id];
         return `<div class="foeRow boss" style="border-color:${gradeCol(B.grade)}">${img(B.sprite)}<div><div class="fn" style="color:${gradeCol(B.grade)}">${B.nm}<small>${B.final ? '최종 보스' : '중간 보스'} · ${fmt(b.at)}</small></div>
-          <div class="fs">체력 ${dmx(bossPlan(b.id, wi, b.at).hp)} · 방어 ${B.def} · 이동 ${B.spd} · 피해 ${dmx(B.dmg)}</div><div class="fx">${[...new Set(B.pats)].map(k => PAT_NM[k]).join(' · ')}</div></div></div>`; }).join('')
+          <div class="fs">체력 ${dmx(bossPlan(b.id, wi, b.at).hp)} · 방어 ${B.def} · 이동 ${B.spd} · 피해 ${dmx(B.dmg)}</div><div class="fx">${[...new Set(B.pats)].map(k => PAT_NM[k]).join(' · ')} · ${RELIC_NM[RELIC_KIND[b.id]] || ''} 탄 (드물게)</div></div></div>`; }).join('')
   ).join('') + `<h3>엘리트</h3><div class="infoRow"><span>그때 나오는 잡몹 하나(원거리형 빼고)가 ${ELITE.size}배 크기 · 체력 ×${ELITE.hp} · 피해 ×${ELITE.dmg} — 늘 잡몹보다 조금 빠르고, 잡몹을 밀어냄. 죽으면 상자</span></div>`;
   $('foes').dataset.resume = G && G.mode === 'play' ? '1' : '';
   if (G && G.mode === 'play') G.mode = 'pause';
@@ -2265,7 +2270,7 @@ function reflectShots(a, half, R, dmg, Rin = 0) {
     if (d - (b.r || 4) - p.r > R + 14 || (Rin && d - p.r <= Rin)) continue;
     let da = Math.atan2(dy, dx) - a; da = Math.atan2(Math.sin(da), Math.cos(da));
     if (Math.abs(da) > half + 0.2) continue;
-    if (b.id) eTrail(b, false);
+    if (b.relic) { relicTrail(b, false); b.relic = null; } else if (b.id) eTrail(b, false);
     b.id = 0; b.ally = true; b.refl = true; b.killer = false; b.mv = null; b.vx = -b.vx; b.vy = -b.vy; b.dmg = dmg; b.col = '#5af'; b.life = Math.max(b.life, 1.2);
     pfx('rico', b.x, b.y);
   }
@@ -2653,7 +2658,7 @@ function spawnBoss(id) {
   setTimeout(() => { const b = G && G.enemies.find(e => e.boss && !e.dead); if (b) pfx('portal', b.x, b.y + b.r * 0.8); }, 0);   // 보스가 나온 자리에 문 (0.149.0)
   const B = BOSSES[id], [x, y] = offscreen(), hp = bossPlan(id, G.wi, G.t).hp * (G.dm || 1);   // 체력 × 난이도 (0.134.0)
   G.enemies.push({type: B.sprite, x, y, r: B.r, hp, maxHp: hp, def: B.def, spd: B.spd, dmg: B.dmg, xp: B.xp,
-    wt: B.wt, flash: 0, vx: 0, kbx: 0, kby: 0, ph: 0, boss: B, bid: ++bossSeq, elite: B.grade, st: 'walk', bt: 2, pi: 0, dir: 0});
+    wt: B.wt, flash: 0, vx: 0, kbx: 0, kby: 0, ph: 0, boss: B, bid: ++bossSeq, bkey: id, elite: B.grade, st: 'walk', bt: 2, pi: 0, dir: 0});
   // 등장 연출 (위쪽 알림 대신): 얼굴 + '이름 등장!' 이 가운데에 나타났다 사라짐
   const bi = $('bossIntro');
   bi.style.setProperty('--gc', gradeCol(B.grade));
@@ -2685,7 +2690,8 @@ function bossTick(e, dt) {
     const sp = chaseSpd(e, d), f = flowDir(G.flowP, e.x, e.y), ux = f ? f.x : dx / d, uy = f ? f.y : dy / d;   // 화면 밖이면 빠르게 (0.72.0) · 벽이면 길 지도 (0.131.0)
     e.vx = ux * sp; e.x += e.vx * dt; e.y += uy * sp * dt;
     if (e.bt > 0) return;
-    const pat = B.pats[e.pi++ % B.pats.length];
+    const pat = Math.random() < RELIC.p ? 'relic' : B.pats[e.pi++ % B.pats.length];   // 0.168.0: 10% 로 오브제 탄
+    if (pat === 'relic') { e.st = 'relicAim'; e.bt = RELIC.aim; e.rw = RELIC.waves; pfx('implode', e.x, e.y - e.r * 0.5, {palette: fxPal('#ff3c32')}); sfx('wake'); setBanner(`${B.nm}: ${RELIC_NM[RELIC_KIND[e.bkey] || 'tire']}!`, '#ff5a4a'); return; }
     if (pat === 'charge') { e.st = 'aimC'; e.bt = 0.8; e.dir = Math.atan2(dy, dx); }
     else if (pat === 'slam') { e.st = 'aimS'; e.bt = 1.0; }
     else if (pat === 'lob') {                                      // 수류탄 비: 앞질러 겨눈 자리 + 둘레
@@ -2723,6 +2729,16 @@ function bossTick(e, dt) {
     e.vx = Math.cos(e.dir) * DASH_SPD; e.x += e.vx * dt; e.y += Math.sin(e.dir) * DASH_SPD * dt;
     if (G.walls.length && wallHit(e.x, e.y, e.dmg, e.r * 0.7)) { e.st = 'walk'; e.bt = B.gap; G.fx.push({kind: 'splash', x: e.x, y: e.y, r: e.r, t: 0.25}); }   // 바리케이드에 닿으면 돌진 피해를 주고 멈춤 (0.131.0)
     else if (e.bt <= 0) { e.st = 'walk'; e.bt = B.gap; }
+  } else if (e.st === 'relicAim') {                             // 오브제 탄 (0.168.0): 기 모음 → 전방향으로 RELIC.waves 바퀴
+    if (e.bt <= 0) {
+      const kind = RELIC_KIND[e.bkey] || 'tire', a0 = Math.random() * Math.PI * 2 + (e.rw % 2 ? Math.PI / RELIC.n : 0);
+      for (let i = 0; i < RELIC.n; i++) {
+        fireShot(e.x, e.y - e.r * 0.3, a0 + i / RELIC.n * Math.PI * 2, RELIC.spd, RELIC.dmg, RELIC.r, ESHOT_COL, RELIC.range);
+        const b = G.eshots[G.eshots.length - 1]; b.relic = kind; b.rid = b.id;
+      }
+      pfx('mana', e.x, e.y - e.r * 0.3, {palette: fxPal('#ff3c32')}); G.shake = Math.max(G.shake || 0, 4); sfx('boom');
+      if (--e.rw > 0) e.bt = RELIC.gap; else { e.st = 'walk'; e.bt = B.gap; }
+    }
   } else if (e.st === 'volley') {                               // 부채꼴 탄 VOL_W 번 (처음 0.5초 숨 고름)
     if (e.bt <= 0) {
       const a0 = Math.atan2(dy + HIT_CY, dx);
@@ -2991,6 +3007,7 @@ const MOB_SHOT_MAX = 115;
 // 적 곧은 탄 (0.151.0): 색은 모두 빨강 — 내 탄(파랑)과 가르는 게 먼저. 꼬리는 pixelfx enemy-trail 이 지나온 길 그대로 그림 (물결 · 나선도 휜 꼬리로 다음 자리를 짐작)
 const ESHOT_COL = '#ff3b3b';
 let eshotId = 0;
+const relicTrail = (b, on) => !!(window.PFX && !window.SIM_ACTIVE && window.PFX.loop('rl' + b.rid, 'relic', on, b.x, b.y, {kind: b.relic, r: RELIC.r}));   // 오브제 탄 그림 (0.168.0)
 // 아군 탄 꼬리 (0.160.0): 내 총알 · 아군 곧은 탄도 pixelfx — 적 탄과 같은 효과의 soft(작은 머리 · 옅은 꼬리) 를 파랑으로. 적 탄이 가장 잘 보이게 한 단계 낮춤
 const ATRAIL_PAL = ['#06102a', '#0d1f5c', '#14409a', '#2470d8', '#4da6ff', '#8ac8ff', '#d0ecff', '#ffffff'];
 let pshotId = 0;
@@ -3491,7 +3508,8 @@ function tickEshots(dt) {
     if (b.dead) continue;
     if ((p.x - b.x) ** 2 + (p.y + HIT_CY - b.y) ** 2 < (b.r + HITBOX) ** 2 && p.inv <= 0) { hurtPlayer(b.dmg, b); if (!b.killer) b.dead = true; }   // 쓰러뜨린 탄은 그 자리에 남김 (0.120.0)
   }
-  for (const b of G.eshots) if (b.id && (b.dead || !b.lob) && !(b.mv && b.mv.k === 'spin')) eTrail(b, !b.dead);
+  for (const b of G.eshots) if (b.id && (b.dead || !b.lob) && !(b.mv && b.mv.k === 'spin') && !b.relic) eTrail(b, !b.dead);
+  for (const b of G.eshots) if (b.relic) b.pfx = relicTrail(b, !b.dead);   // 오브제 탄 (0.168.0)
   for (const b of G.eshots) if (b.ally && !b.lob && !b.blast) b.pfx = aTrail(b, !b.dead);   // 아군 곧은 탄 (0.160.0)       // 꼬리: 살아 있으면 따라가고, 사라지면 꼬리만 사그라듦 (0.151.0). 나선 탄은 따로 (0.159.0 drawSpinShot)
   G.eshots = G.eshots.filter(b => !b.dead);
 }
@@ -3541,7 +3559,7 @@ function drawEshotsAir() {                                       // 날아가는
       continue;
     }
     if (b.mv && b.mv.k === 'spin' && !b.dead) { drawSpinShot(b); if (b.killer) killerRing(b.x, b.y, b.r * 2.2); continue; }
-    if (!b.pfx && !(b.id && window.PFX && !window.SIM_ACTIVE)) {             // 적 곧은 탄은 pixelfx 가 머리 · 꼬리를 그림 (0.151.0). 아군 탄 · pixelfx 없을 때만 동그라미
+    if (b.relic ? !b.pfx : !b.pfx && !(b.id && window.PFX && !window.SIM_ACTIVE)) {             // 적 곧은 탄은 pixelfx 가 머리 · 꼬리를 그림 (0.151.0). 아군 탄 · pixelfx 없을 때만 동그라미
       ctx.fillStyle = b.col; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     }
