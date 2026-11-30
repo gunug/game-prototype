@@ -397,7 +397,7 @@ if (window.top === window && innerWidth >= 600 && matchMedia('(pointer: fine)').
 <script>
 'use strict';
 // 버전 — 업데이트마다 올린다. 기능 추가 = 가운데(0.x.0), 수정 · 작은 변경 = 끝(0.0.x). 기록은 docs/기능.md 의 '# 버전'
-const VERSION = '0.155.0';
+const VERSION = '0.156.0';
 const REGEN_T = 2;                    // 체력 재생 주기(초) — 초당 양 × 2 를 2초마다 (0.83.0)
 document.getElementById('ver').textContent = 'v' + VERSION;
 // ───── 소리 (0.148.0) ─────
@@ -2434,7 +2434,7 @@ function spawnRate() {
   else if (G.enemies.some(e => e.elite != null && !e.dead)) r *= SPAWN.elite;
   return r;
 }
-const mobCount = () => G.enemies.reduce((n, e) => n + (!e.dead && e.elite == null && !e.boss && !e.summon ? 1 : 0), 0);
+const mobCount = () => G.enemies.reduce((n, e) => n + (!e.dead && e.elite == null && !e.boss && !e.summon ? e.n || 1 : 0), 0);   // 합친 몹은 든 마릿수만큼 (0.156.0) — 합쳐 줄어든 만큼 더 나오지 않게
 // 화면 밖 둘레에서 나온다. 방향은 몹이 적은 쪽 위주 (0.52.0): 아무 각도 둘을 뽑아 그쪽 밀도가 낮은 쪽을 고른다 (두 선택지 고르기)
 //   밀도 = 가까운 적(화면 대각선 ×1.5 안)마다 max(0, cos 각도차)^SPAWN_K 를 더한 값 — 칸 경계 없이 몰린 쪽 한가운데일수록 높다
 const SPAWN_K = 4;
@@ -2936,7 +2936,7 @@ function rangedTick(e, dx, dy, d, dt) {
   e.vx = dx / d * 0.01;                                          // 서 있지만 주인공 쪽을 본다
   if (e.atkT <= 0) {
     e.atkT = A.cd * (0.9 + Math.random() * 0.2);
-    const k = e.elite != null ? ELITE.dmg : 1;
+    const k = (e.elite != null ? ELITE.dmg : 1) * (e.mk || 1);   // 합친 몹 (0.156.0)
     const al = G.allies.length && foeTarget(e);                  // 0.117.0: 가장 가까운 게 아군이면 아군을 (지금 자리로)
     const ally = al && al !== G.p ? al : null;
     if (T.shot) {                                                  // 예측 사격 (0.85.2): 탄이 닿을 때 주인공이 있을 자리로
@@ -3444,7 +3444,7 @@ function hurtEnemy(e, dmg, stun = 0) {
     if (bd) { const o = nearestEnemy(e.x, e.y, 50, new Set([e])); if (o && !(o.burn > 0)) ignite(o, bd * 0.7); }   // 가장 가까운 하나에만 · 약하게 (연쇄 폭주 막음)
   }
   if (e.hp <= 0) {
-    e.dead = true; G.kills++;
+    e.dead = true; G.kills += e.n || 1;   // 합친 몹은 든 마릿수만큼 (0.156.0)
     if (e.xp) dropGems(e.x, e.y, e.xp, e.elite != null && !e.boss ? 5 + e.elite * 2 : 1);
     const sp = (ENEMY_TYPES[e.type] || {}).split;                // 분열 좀비 (0.127.0): 작은 좀비로 갈라짐
     if (sp) for (let i = 0; i < sp.n; i++) { const a = Math.random() * Math.PI * 2, c = makeEnemy(sp.type, e.x + Math.cos(a) * 12, e.y + Math.sin(a) * 12); c.kbx = Math.cos(a) * 160; c.kby = Math.sin(a) * 160; c.seen = true; c.inv = SPLIT_INV; G.hatch.push(c); }   // 0.128.5: 갈라진 직후 SPLIT_INV 초는 G.hatch 에 — 튕겨 나가기만, 탄 · 공격이 통과
@@ -3926,6 +3926,34 @@ function chainBullet(b, e) {
 }
 
 // ───── 갱신 ─────
+// ── 몹 합치기 (0.156.0) ── 렉 줄이기: 같은 종류 · 같은 단계 잡몹 둘이 몸이 닿으면 하나로 (1+1=2단 · 2+2=3단 · 3+3=4단)
+//   체력 · 최대 체력 · 경험치 · 처치 수(n)는 합. 피해(몸 · 탄)는 단계마다 ×MERGE.dmg, 크기는 ×MERGE.size. 엘리트 · 보스 · 보스가 부른 몹 · 공중 · 갈라진 직후는 안 합침
+//   지금은 '닿은 것' 끼리만 (MERGE.pad = 닿음 판정 여유 px). 너무 안 합쳐지면 pad 를 늘린다
+const MERGE = {max: 4, dmg: 1.3, size: 1.15, pad: 1};
+const mergeOk = e => !e.dead && !e.boss && e.elite == null && !e.summon && !e.air && !(e.inv > 0) && !e.wboss && (e.mlv || 1) < MERGE.max;
+function mergeMobs(grid, CELL) {
+  for (const e of G.enemies) {
+    if (!mergeOk(e)) continue;
+    const cx = (e.x / CELL) | 0, cy = (e.y / CELL) | 0;
+    for (let ox = -1; ox <= 1 && mergeOk(e); ox++) for (let oy = -1; oy <= 1 && mergeOk(e); oy++) {
+      const b = grid.get((cx + ox) + ',' + (cy + oy)); if (!b) continue;
+      for (const o of b) {
+        if (o === e || o.type !== e.type || (o.mlv || 1) !== (e.mlv || 1) || !mergeOk(o)) continue;
+        const R = e.r + o.r + MERGE.pad;
+        if ((e.x - o.x) ** 2 + (e.y - o.y) ** 2 > R * R) continue;
+        // 주인공에 가까운(앞) 쪽이 남고 뒤쪽이 빨려 들어간다
+        const [k, g] = (e.x - G.p.x) ** 2 + (e.y - G.p.y) ** 2 <= (o.x - G.p.x) ** 2 + (o.y - G.p.y) ** 2 ? [e, o] : [o, e];
+        k.mlv = (k.mlv || 1) + 1; k.n = (k.n || 1) + (g.n || 1);
+        k.hp += g.hp; k.maxHp += g.maxHp; k.xp += g.xp; k.shield += g.shield; k.shieldMax += g.shieldMax;
+        k.dmg *= MERGE.dmg; k.mk = (k.mk || 1) * MERGE.dmg; k.r = ENEMY_TYPES[k.type].r * MERGE.size ** (k.mlv - 1);
+        k.mergeT = 0.35;                                          // 합쳐지는 순간 번쩍 (draw)
+        g.dead = true; g.merged = true;                           // 처치 아님 — 경험치 · 처치 수는 k 가 들고 감
+        G.fx.push({kind: 'merge', x: k.x, y: k.y, r: k.r, t: 0.35});
+        break;
+      }
+    }
+  }
+}
 function update(dt) {
   const p = G.p, s = G.s;
   G.t += dt;
@@ -4040,6 +4068,7 @@ function update(dt) {
     const dx = tg.x - e.x, dy = tg.y - e.y, d = Math.hypot(dx, dy) || 1;
     tickGhost(e, dt);
     e.flash = Math.max(0, e.flash - dt);
+    if (e.mergeT > 0) e.mergeT -= dt;
     if (e.stop > 0) {                                             // 경직: 움직임 · 넉백 · 출렁임 모두 멈춤 (넉백은 풀린 뒤 이어짐)
       e.stop -= dt; e.ph -= dt * Math.PI * 2 * BOB[e.type].hz;
     } else {
@@ -4087,6 +4116,7 @@ function update(dt) {
       if (G.mode === 'over') return;
     }
   }
+  mergeMobs(grid, CELL);                                         // 같은 몹끼리 닿으면 합침 (0.156.0)
 
   tickEshots(dt);
   tickPools(dt);                                                 // 산성 웅덩이 (0.127.0)
@@ -4464,13 +4494,18 @@ function draw() {
     if (e.air) { ctx.fillStyle = `rgba(0,0,0,${0.5 * ak})`; ctx.beginPath(); ctx.ellipse(e.x, e.y + e.r * 0.8, e.r * (1.3 - 0.4 * ak), e.r * 0.45 * (1.3 - 0.4 * ak), 0, 0, Math.PI * 2); ctx.fill(); }   // 뜰 때 생겨 착지 때 사라지는 그림자
     else { ctx.fillStyle = 'rgba(0,0,0,.3)';
     ctx.beginPath(); ctx.ellipse(e.x, e.y + e.r * 0.8, e.r * sh, e.r * 0.35 * sh, 0, 0, Math.PI * 2); ctx.fill(); }
+    if (e.mlv > 1) {                                              // 합친 몹 (0.156.0): 발밑 붉은 고리가 고동침 — 단계가 높을수록 굵고 진하게 (그림자 흐림은 무거워 안 씀)
+      const pu = 0.5 + 0.5 * Math.sin(G.t * 6 + e.ph), m = e.mlv - 1;
+      ctx.strokeStyle = `rgba(255,60,50,${0.35 + 0.2 * m + 0.25 * pu})`; ctx.lineWidth = 1 + m;
+      ctx.beginPath(); ctx.ellipse(e.x, e.y + e.r * 0.8, e.r * (1.15 + 0.1 * pu), e.r * 0.42 * (1.15 + 0.1 * pu), 0, 0, Math.PI * 2); ctx.stroke();
+    }
     if (e.elite != null) {                                        // 엘리트 · 보스: 등급 색 테두리(빛)가 깜빡인다
       ctx.shadowColor = gradeCol(e.elite); ctx.shadowBlur = 6 + 8 * (0.5 + 0.5 * Math.sin(G.t * 8));
     }
     // 왼쪽을 보는 그림은 오른쪽으로 갈 때, 오른쪽을 보는 그림은 왼쪽으로 갈 때 뒤집는다
     if (e.inv > 0) ctx.globalAlpha = 0.45 + 0.3 * Math.sin(G.t * 40);   // 갈라진 직후(G.hatch): 깜빡임
     if (e.air) ctx.globalAlpha = 0.55;                           // 도약 중(무적): 반투명
-    drawSprite(T.sprite || e.type, e.x, ey, eh, T.faceLeft ? e.vx > 0 : e.vx < 0, () => circle(e.x, e.y, e.r, e.flash > 0 ? '#fff' : T.color), bob, true, e.flash / FLASH_T);
+    drawSprite(T.sprite || e.type, e.x, ey, eh, T.faceLeft ? e.vx > 0 : e.vx < 0, () => circle(e.x, e.y, e.r, e.flash > 0 ? '#fff' : T.color), bob, true, Math.max(e.flash / FLASH_T, (e.mergeT || 0) / 0.35));   // 합쳐진 순간도 번쩍 (0.156.0)
     ctx.globalAlpha = 1;
     if (e.elite != null) {                                        // 빛을 한 번 더 겹쳐 테두리를 또렷하게
       drawSprite(T.sprite || e.type, e.x, ey, eh, T.faceLeft ? e.vx > 0 : e.vx < 0, () => {}, bob, true);
@@ -4521,6 +4556,11 @@ function draw() {
     if (e.def > 0 && !e.boss) defMark(e.x + e.r + 3, e.y - e.r * 2.3 + 1.5, e.def);   // 방어: 체력 줄 오른쪽에 방패 + 숫자 (늘 보임)
     if (e.shield > 0) shieldMark(e.x, e.y - e.r * 2.3 - 9, e.shield);   // 방패 횟수: 체력 줄 위 가운데 (0.84.0)
     if (e.killer) killerRing(e.x, e.y - e.r, e.r * 1.6);          // 쓰러뜨린 몹 (0.120.0)
+    if (e.mlv > 1) {                                              // 합친 단계 (0.156.0): 체력 줄 왼쪽에 붉은 Lv
+      ctx.font = 'bold 9px system-ui'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; const lx = e.x - e.r - 2, ly = e.y - e.r * 2.3 + 1.5;
+      ctx.lineWidth = 2.5; ctx.strokeStyle = '#000'; ctx.strokeText('Lv' + e.mlv, lx, ly); ctx.fillStyle = '#ff5a4a'; ctx.fillText('Lv' + e.mlv, lx, ly);
+      ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    }
     if (e.regenFx > 0) { ctx.fillStyle = '#6f6'; ctx.font = 'bold 11px system-ui'; ctx.textAlign = 'center'; ctx.fillText('+', e.x + e.r + 6, e.y - e.r * 2.3 - 2 - (G.t * 20 % 6)); ctx.textAlign = 'left'; }   // 재생 중 (0.127.0)
   }
   for (const a of allyVis) {
@@ -4642,6 +4682,10 @@ function draw() {
 
   // 효과: 총구 불꽃 · 스플래시
   for (const f of G.fx) {
+    if (f.kind === 'merge') {                                     // 합쳐짐 (0.156.0): 붉은 고리가 안으로 조여듦
+      const k = f.t / 0.35; ctx.strokeStyle = `rgba(255,70,60,${1 - k * 0.3})`; ctx.lineWidth = 2 + 2 * (1 - k);
+      ctx.beginPath(); ctx.arc(f.x, f.y, f.r * (1 + 1.6 * k), 0, Math.PI * 2); ctx.stroke(); continue;
+    }
     if (f.kind === 'muzzle') {
       ctx.fillStyle = `rgba(170,240,255,${Math.min(1, f.t * 14)})`;
       ctx.beginPath(); ctx.arc(f.x, f.y, 6, 0, Math.PI * 2); ctx.fill();
