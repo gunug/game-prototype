@@ -427,7 +427,7 @@ if (window.top === window && innerWidth >= 600 && matchMedia('(pointer: fine)').
 <script>
 'use strict';
 // 버전 — 업데이트마다 올린다. 기능 추가 = 가운데(0.x.0), 수정 · 작은 변경 = 끝(0.0.x). 기록은 docs/기능.md 의 '# 버전'
-const VERSION = '0.163.0';
+const VERSION = '0.163.1';
 const REGEN_T = 2;                    // 체력 재생 주기(초) — 초당 양 × 2 를 2초마다 (0.83.0)
 document.getElementById('ver').textContent = 'v' + VERSION;
 // ───── 소리 (0.148.0) ─────
@@ -3777,15 +3777,15 @@ function drawDog(g) {                                            // 반려견 (�
 }
 // 보석 합치기 (0.159.0): 땅에 멈춘 같은 단계 보석 둘이 닿으면 하나로 — 경험치는 합. 단계는 글 없이 색으로만
 //   1단 = 예전 색 (경험치 1 파랑 · 그 위 노랑) · 2단 초록 · 3단 보라 · 4단 흰색 · 5단 분홍 · 그 위는 색이 돌아감. 끝 없음
-// 0.163.0: 합쳐도 색은 그대로 (처음 색 — 파랑 / 노랑), 단계는 뾰족 수로: 1단 마름모(2) → 3 · 4 · 5 … 뾰족 (GEM_PTS_MAX 에서 멈춤). 같은 색 · 같은 단계끼리만 합침
-//   그림: pixelfx pickups/xp-gem 을 PFX.sprite 로 한 번 그려 두고 되씀
-const GEM_MERGE = {pad: 2}, GEM_PTS_MAX = 8;
-const gemGold = g => g.gold ?? (g.gold = g.v > 1);              // 처음 값으로 색을 정해 둠 (합쳐 v 가 늘어도 그대로)
-const gemCol = g => gemGold(g) ? '#fc4' : '#4cf';
-const gemR = g => (gemGold(g) ? 7 : 5) * GEM_SIZE;
-const gemPts = g => Math.min(GEM_PTS_MAX, (g.glv || 1) + 1);
-const GEM_PAL = {};
-const gemPal = g => GEM_PAL[gemCol(g)] || (GEM_PAL[gemCol(g)] = colRamp(gemGold(g) ? '#ffcc44' : '#44ccff'));   // colRamp 는 6자리 hex
+// 0.163.0: 단계는 뾰족 수로: 1단 마름모(2) → 3 · 4 · 5 … 뾰족 (GEM_PTS_MAX 에서 멈춤). 그림: pixelfx pickups/xp-gem 을 PFX.sprite 로 한 번 그려 두고 되씀
+// 0.163.1: 노란 보석 없앰 — 모두 파랑, 단계는 경험치 양으로: 1 이하 1단, 2 이상 2단, 4 이상 3단 … (1 짜리 보석이 2^(단-1) 개 모인 만큼). 같은 단계끼리 합치면 한 단 위
+const GEM_MERGE = {pad: 2}, GEM_PTS_MAX = 8, GEM_COL = '#4cf';
+const gemLv = g => g.v < 2 ? 1 : Math.floor(Math.log2(g.v)) + 1;
+const gemCol = g => GEM_COL;
+const gemR = g => (5 + Math.min(4, gemLv(g) - 1) * 0.5) * GEM_SIZE;
+const gemPts = g => Math.min(GEM_PTS_MAX, gemLv(g) + 1);
+let GEM_PAL = null;
+const gemPal = g => GEM_PAL || (GEM_PAL = colRamp('#44ccff'));   // colRamp 는 6자리 hex
 function mergeGems() {
   const C = 16, grid = new Map(), ok = g => !g.dead && !g.air && !g.pull;
   for (const g of G.gems) if (ok(g)) { const k = ((g.x / C) | 0) + ',' + ((g.y / C) | 0); (grid.get(k) || grid.set(k, []).get(k)).push(g); }
@@ -3795,10 +3795,10 @@ function mergeGems() {
     for (let ox = -1; ox <= 1 && ok(g); ox++) for (let oy = -1; oy <= 1 && ok(g); oy++) {
       const b = grid.get((cx + ox) + ',' + (cy + oy)); if (!b) continue;
       for (const o of b) {
-        if (o === g || !ok(o) || (o.glv || 1) !== (g.glv || 1) || gemGold(o) !== gemGold(g)) continue;
+        if (o === g || !ok(o) || gemLv(o) !== gemLv(g)) continue;
         const R = gemR(g) + gemR(o) + GEM_MERGE.pad;
         if ((g.x - o.x) ** 2 + (g.y - o.y) ** 2 > R * R) continue;
-        g.x = (g.x + o.x) / 2; g.y = (g.y + o.y) / 2; g.v += o.v; g.glv = (g.glv || 1) + 1; g.pop = 0.25;
+        g.x = (g.x + o.x) / 2; g.y = (g.y + o.y) / 2; g.v += o.v; g.pop = 0.25;
         o.dead = true; break;
       }
     }
