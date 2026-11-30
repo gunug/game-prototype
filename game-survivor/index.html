@@ -427,7 +427,7 @@ if (window.top === window && innerWidth >= 600 && matchMedia('(pointer: fine)').
 <script>
 'use strict';
 // 버전 — 업데이트마다 올린다. 기능 추가 = 가운데(0.x.0), 수정 · 작은 변경 = 끝(0.0.x). 기록은 docs/기능.md 의 '# 버전'
-const VERSION = '0.160.0';
+const VERSION = '0.161.0';
 const REGEN_T = 2;                    // 체력 재생 주기(초) — 초당 양 × 2 를 2초마다 (0.83.0)
 document.getElementById('ver').textContent = 'v' + VERSION;
 // ───── 소리 (0.148.0) ─────
@@ -2490,7 +2490,7 @@ function gainXp(n) {
   G.xp += n;
   while (G.xp >= xpNeed(G.lv)) {
     G.xp -= xpNeed(G.lv); G.lv++;
-    if (G.mode === 'levelup') G.pendingLv++; else openLevelUp();
+    if (G.mode === 'levelup' || G.kcam) G.pendingLv++; else openLevelUp();   // 처치 클로즈업 중엔 끝난 뒤로 (0.161.0)
   }
 }
 
@@ -3007,10 +3007,20 @@ function startDying(src) {
   }
   G.fx.push({kind: 'hitburst', x: p.x, y: p.y + HIT_CY, r: 46, t: 0.7, T: 0.7});
 }
+// 처치 클로즈업 (0.161.0): 엘리트 · 월드 보스 · 중간 보스 · 최종 보스가 죽으면 그 자리로 당겨 보며 슬로우 모션 (KC_SLOW) — 그동안 주인공 무적
+//   T: 실제 초 · z: 확대 · rank: 겹치면 큰 쪽 (작은 것은 무시). 들어갈 때 KC_IN, 나올 때 KC_OUT 초에 걸쳐 부드럽게
+const KCAM = {elite: {T: 0.9, z: 1.5, rank: 1}, wboss: {T: 1.6, z: 1.8, rank: 2}, boss: {T: 1.6, z: 1.8, rank: 3}, final: {T: 2.4, z: 2.1, rank: 4}},
+      KC_SLOW = 0.25, KC_IN = 0.25, KC_OUT = 0.4;
+function startKcam(e) {
+  const K = KCAM[e.boss ? (e.boss.final ? 'final' : 'boss') : e.wboss ? 'wboss' : 'elite'];
+  if (window.SIM_ACTIVE || G.dying || (G.kcam && G.kcam.rank > K.rank)) return;
+  G.kcam = {t: 0, T: K.T, z: K.z, rank: K.rank, x: e.x, y: e.y - e.r};
+}
+const kcamK = () => { const C = G.kcam; if (!C) return 0; const a = Math.min(1, C.t / KC_IN), b = Math.max(0, Math.min(1, (C.T - C.t) / KC_OUT)); return Math.min(1 - (1 - a) ** 3, b * b * (3 - 2 * b)); };
 // inv: 맞은 뒤 전체 무적. 탄 · 곡사 · 보스 기술은 0.5초, 몸으로 닿는 피해는 TOUCH_INV (0.132.0). 맞았으면 true
 function hurtPlayer(raw, src, inv = 0.5) {
   const p = G.p;
-  if (p.inv > 0 || G.mode === 'over' || G.dying) return false;
+  if (p.inv > 0 || G.mode === 'over' || G.dying || G.kcam) return false;   // 처치 클로즈업 중 무적 (0.161.0)
   const dmg = armor(raw * G.dm, G.s.def);                        // 적 피해 × 난이도 (0.134.0) — 몸 · 탄 · 곡사 · 보스 기술 모두 여기로
   p.hp -= dmg; p.inv = Math.max(p.inv, inv); sfx('hurt'); pfx('hurt', p.x, p.y + HIT_CY, {flip: src && src.x > p.x});
   G.texts.push({x: p.x, y: p.y - 24, v: -Math.round(dmg), t: 0.8, me: true});   // 정수로 (0.135.7)
@@ -3378,7 +3388,7 @@ function tickPools(dt) {
     }
     if (q.t > 0 && (p.x - q.x) ** 2 + (p.y - q.y) ** 2 < (q.r + p.r * 0.6) ** 2 && (!worst || q.dps > worst.dps)) worst = q; }
   G.pools = G.pools.filter(q => q.t > 0);
-  if (!worst || G.dying) { G.poolAcc = 0; return; }
+  if (!worst || G.dying || G.kcam) { G.poolAcc = 0; return; }
   if ((G.poolAcc = (G.poolAcc || 0) + dt) < POOL_TICK) return;
   G.poolAcc -= POOL_TICK;
   const dmg = armor(worst.dps * POOL_TICK * G.dm, G.s.def);      // × 난이도 (0.135.7 — 0.134.0 에서 빠졌던 것)
@@ -3573,10 +3583,11 @@ function hurtEnemy(e, dmg, stun = 0) {
     }
     if (e.elite != null || Math.random() < MEAT_P) G.meats.push({x: e.x, y: e.y, t: 0});   // 고기 (0.135.0): 엘리트 · 보스는 늘
     // 0.160.0: 무기 상자 · 보스 상자 없앰 → 코인 (상점). 엘리트 상자는 그대로
-    if (e.wboss) { dropCoins(e.x, e.y, COIN.wboss, true); setBanner('월드 보스 처치! 코인', '#ffd84a'); pfx('loot', e.x, e.y + 8); }
-    else if (e.elite != null && !e.boss) { G.chests.push({x: e.x, y: e.y, g: e.elite, t: 0}); dropCoins(e.x, e.y, COIN.elite); }
+    if (e.wboss || e.boss || e.elite != null) startKcam(e);       // 처치 클로즈업 (0.161.0)
+    if (e.wboss) { dropCoins(e.x, e.y, COIN.wboss, true, true); setBanner('월드 보스 처치! 코인', '#ffd84a'); pfx('loot', e.x, e.y + 8); }
+    else if (e.elite != null && !e.boss) { G.chests.push({x: e.x, y: e.y, g: e.elite, t: 0}); dropCoins(e.x, e.y, COIN.elite, false, true); }
     else if (!e.boss) { let n = 0; for (let k = 0; k < (e.n || 1); k++) if (Math.random() < COIN.mob) n++; if (n) dropCoins(e.x, e.y, n); }
-    if (e.boss) dropCoins(e.x, e.y, e.boss.final ? COIN.final : COIN.boss, true);
+    if (e.boss) dropCoins(e.x, e.y, e.boss.final ? COIN.final : COIN.boss, true, true);
     if (e.boss && e.boss.final) G.finalDead = true;               // 최종 보스를 잡으면 클리어 (update 에서)
     else if (e.boss) setBanner(`${e.boss.nm} 처치!`, gradeCol(e.boss.grade));
   }
@@ -3790,26 +3801,37 @@ const magnetR = s => MAGNET * s.magnetMul * (hasPen('heavy') ? 0.5 : 1);
 const GEM_SIZE = 0.7;                // 보석 그림 크기 배율 (0.125.4)
 // 코인 (0.160.0): 튀어 나와 땅에 멈추고 빙글 도는 pixelfx 코인 (pickups/coin-spin). 획득 범위에 들면 끌려와 주움 → 바로 저장 (죽어도 남음)
 //   보스 코인은 COIN_AUTO 초 뒤 저절로 끌려옴 — 최종 보스 코인을 다 주우면 클리어
-const COIN_AUTO = 1.2;
+//   0.161.0: 코인은 위로 튀어 올라 포물선으로 떨어지고 한 번 통 튐 (z). big: 엘리트 · 보스 — 더 높이 · 넓게 분수처럼 + 금빛 터짐 (보스는 불꽃놀이)
+const COIN_AUTO = 1.2, COIN_G = 700;
 let coinId = 0;
-function dropCoins(x, y, n, boss = false) {
-  for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, v = 30 + Math.random() * (n > 1 ? 110 : 20); G.coins.push({id: ++coinId, x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: 0, boss}); }
+function dropCoins(x, y, n, boss = false, big = false) {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2, v = big ? 60 + Math.random() * (90 + n * 6) : 20 + Math.random() * (n > 1 ? 60 : 15);
+    G.coins.push({id: ++coinId, x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.7, z: 4, vz: big ? 220 + Math.random() * 200 : 120 + Math.random() * 60, air: true, t: -i * (big ? 0.025 : 0), boss});   // big: 한 알씩 차례로
+  }
+  if (big) { pfx('cburst', x, y - 10, {palette: colRamp('#ffd84a')}); if (boss) pfx('firework', x, y - 20, {palette: colRamp('#ffd84a')}); sfx('levelup'); }
 }
 function tickCoins(dt, magnet) {
   const p = G.p;
   for (const c of G.coins) {
     c.t += dt;
-    if (c.t < 0.4) { c.x += c.vx * dt; c.y += c.vy * dt; c.vx *= 0.92; c.vy *= 0.92; continue; }   // 튀어 나감
+    if (c.t < 0) continue;                                        // 차례 기다림 (한 알씩 튀어 나옴)
+    if (c.air) {                                                  // 튀어 오름: 포물선, 땅에 닿으면 한 번 작게 튕기고 멈춤
+      c.x += c.vx * dt; c.y += c.vy * dt; c.vz -= COIN_G * dt; c.z += c.vz * dt;
+      if (c.z <= 0) { c.z = 0; if (c.vz < -110) { c.vz *= -0.38; c.vx *= 0.5; c.vy *= 0.5; } else c.air = false; }
+      continue;
+    }
     const dx = p.x - c.x, dy = p.y - c.y, d = Math.hypot(dx, dy) || 1;
     if (d < magnet || (c.boss && c.t > COIN_AUTO)) c.pull = true;
     if (c.pull) { c.pt = (c.pt || 0) + dt; const sp = (GEM_PULL + MAG_ACC * c.pt) * dt; c.x += dx / d * Math.min(sp, d); c.y += dy / d * Math.min(sp, d); }
     if (d < p.r + 8) { c.dead = true; if (!window.SIM_ACTIVE) addCoin(1); sfx('gem'); }   // 밸런스 시뮬은 저장 안 함
   }
-  for (const c of G.coins) c.pfx = !!(window.PFX && !window.SIM_ACTIVE && window.PFX.loop('coin' + c.id, 'coin', !c.dead, c.x, c.y));   // 꽉 차면 false → 캔버스로
+  for (const c of G.coins) if (c.t >= 0) c.pfx = !!(window.PFX && !window.SIM_ACTIVE && window.PFX.loop('coin' + c.id, 'coin', !c.dead, c.x, c.y - c.z));   // 꽉 차면 false → 캔버스로
   G.coins = G.coins.filter(c => !c.dead);
 }
 function drawCoin(c) {                                           // pixelfx 가 없거나 꽉 찼을 때만
-  const y = c.y - 12, k = Math.abs(Math.cos(G.t * 4 + c.id));
+  if (c.t < 0) return;
+  const y = c.y - 12 - c.z, k = Math.abs(Math.cos(G.t * 4 + c.id));
   ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.beginPath(); ctx.ellipse(c.x, c.y, 5, 2, 0, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = '#c48412'; ctx.beginPath(); ctx.ellipse(c.x, y, 6 * k + 1.5, 6, 0, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = '#ffe066'; ctx.beginPath(); ctx.ellipse(c.x, y, 4 * k + 1, 4, 0, 0, Math.PI * 2); ctx.fill();
@@ -4408,7 +4430,7 @@ function update(dt) {
   // 상자: 닿으면 연다 (레벨업 창이 떠 있으면 줄 세워 두었다가 닫힐 때)
   for (const c of G.chests) {
     c.t += dt;
-    if (Math.hypot(p.x - c.x, p.y - c.y) < p.r + (c.boss ? 20 : 14)) { c.dead = true; if (c.boss) { if (G.mode !== 'play' || G.opening) G.bossQ++; else startOpen('boss', c.x, c.y); } else if (G.mode !== 'play' || G.opening) G.chestQ++; else startOpen('chest', c.x, c.y, c.g); }   // 0.141.0: 열림 연출 뒤 고르기
+    if (Math.hypot(p.x - c.x, p.y - c.y) < p.r + (c.boss ? 20 : 14)) { c.dead = true; if (c.boss) { if (G.mode !== 'play' || G.opening) G.bossQ++; else startOpen('boss', c.x, c.y); } else if (G.mode !== 'play' || G.opening || G.kcam) G.chestQ++; else startOpen('chest', c.x, c.y, c.g); }   // 0.141.0: 열림 연출 뒤 고르기
   }
   G.chests = G.chests.filter(c => !c.dead);
   wbossTick(dt);                                                 // 월드 보스 (0.147.0)
@@ -4570,6 +4592,9 @@ function draw() {
     const D = G.dying, k = 1 - (1 - Math.min(1, D.t / DIE_IN)) ** 3, z = 1 + (DIE_ZOOM - 1) * k;
     const fx = W / 2 + (D.fx - p.x) * k, fy = H / 2 + (D.fy - p.y) * k;
     ctx.translate(W / 2, H / 2); ctx.scale(z, z); ctx.translate(-fx, -fy);
+  } else if (G.kcam) {                                           // 처치 클로즈업 (0.161.0)
+    const C = G.kcam, k = kcamK(), z = 1 + (C.z - 1) * k, fx = W / 2 + (C.x - p.x) * k, fy = H / 2 + (C.y - p.y) * k;
+    ctx.translate(W / 2, H / 2); ctx.scale(z, z); ctx.translate(-fx, -fy);
   }
 
   // 바닥 (0.154.0): 월드마다 이음매 없는 타일 (ComfyUI seamless, tools/make_floor.py). 그림이 아직이면 예전 블록 줄
@@ -4648,7 +4673,7 @@ function draw() {
   // 0.137.2: 바닥 것(보석 · 자석 · 고기 · 떨군 무기)도 y 순서에 넣음. y 는 뒤집지 않고, 같은 높이(1px 안)면 주인공 → 적 · 아군 · 벽 · 반려견 → 바닥 것 순으로 위
   const RK = {g: 0, e: 1, a: 1, w: 1, d: 1, p: 2};
   const gnd = [...G.gems.filter(g => view(g.x, g.y, 12)).map(o => ['gem', o, o.y]), ...G.mags.filter(m => view(m.x, m.y, 20)).map(o => ['mag', o, o.y]),
-    ...G.meats.filter(m => !m.carry && view(m.x, m.y, 20)).map(o => ['meat', o, o.y]), ...G.wdrops.map(o => ['wd', o, o.y]), ...G.coins.filter(c => !c.pfx && view(c.x, c.y, 20)).map(o => ['coin', o, o.y])];
+    ...G.meats.filter(m => !m.carry && view(m.x, m.y, 20)).map(o => ['meat', o, o.y]), ...G.wdrops.map(o => ['wd', o, o.y]), ...G.coins.filter(c => !c.pfx && c.t >= 0 && view(c.x, c.y, 20)).map(o => ['coin', o, o.y])];
   const bodies = [...es.map(o => ['e', o, o.y]), ...allyVis.map(o => ['a', o, o.y]), ['p', p, p.y], ...wallVis.map(q => ['w', q, q.y + WALL_C / 2 - 6]),
     ...(G.dog ? [['d', G.dog, G.dog.y]] : []), ...gnd]
     .sort((q, r) => (Math.round(q[2]) - Math.round(r[2])) || ((RK[q[0]] ?? 0) - (RK[r[0]] ?? 0)));   // 벽 = 칸 아랫변 (0.131.0)
@@ -4937,7 +4962,7 @@ function draw() {
     ctx.fillStyle = '#fff'; ctx.textBaseline = 'middle'; ctx.fillText(q.txt, P.x, y + 1); ctx.restore();
   }
   ctx.restore();
-  if (G.dying) ctx.setTransform(DPR, 0, 0, DPR, 0, 0);            // 화면 칸(붉은 가장자리 등)은 확대 없이
+  if (G.dying || G.kcam) ctx.setTransform(DPR, 0, 0, DPR, 0, 0);   // 화면 칸(붉은 가장자리 등)은 확대 없이
 
   offscreenMarks(ox, oy);
 
@@ -5164,9 +5189,10 @@ function loop(now) {
       update(dt * (D.t < 0.06 ? 1 : DIE_SLOW));
       if (D.t >= DIE_T && G.mode === 'play') gameOver();
     }
+    else if (G.mode === 'play' && G.kcam) { const C = G.kcam; C.t += dt; update(dt * KC_SLOW); if (C.t >= C.T && G.kcam === C) { G.kcam = null; if (G.mode === 'play' && (G.chestQ > 0 || G.pendingLv > 0)) { const P = G.p; if (G.chestQ > 0) { G.chestQ--; startOpen('chest', P.x, P.y, 1); } else { G.pendingLv--; openLevelUp(); } } } }   // 처치 클로즈업 (0.161.0) — 끝나면 미룬 상자 · 레벨업
     else if (G.mode === 'play') update(dt);
     else if (G.mode === 'opening') tickOpening(dt);
-    if (window.PFX && (G.mode === 'play' || G.dying)) window.PFX.tick(G.dying ? dt * DIE_SLOW : dt);
+    if (window.PFX && (G.mode === 'play' || G.dying)) window.PFX.tick(G.dying ? dt * DIE_SLOW : G.kcam && G.mode === 'play' ? dt * KC_SLOW : dt);
     if (G.opening && G.opening.show) G.opening.t += dt;          // 고르는 동안 상자 연출 시간 (0.150.0)
     if (window.PFX) window.PFX.tick(dt, true);                   // 화면 층 (상자 열림) 은 늘 흐름   // 픽셀 이펙트는 게임이 돌 때만 (0.149.0)             // 상자 열림 연출 (0.141.0)
     if (G.mode === 'levelup') G.inputLock -= dt;
