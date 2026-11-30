@@ -427,7 +427,7 @@ if (window.top === window && innerWidth >= 600 && matchMedia('(pointer: fine)').
 <script>
 'use strict';
 // 버전 — 업데이트마다 올린다. 기능 추가 = 가운데(0.x.0), 수정 · 작은 변경 = 끝(0.0.x). 기록은 docs/기능.md 의 '# 버전'
-const VERSION = '0.165.0';
+const VERSION = '0.166.0';
 const REGEN_T = 2;                    // 체력 재생 주기(초) — 초당 양 × 2 를 2초마다 (0.83.0)
 document.getElementById('ver').textContent = 'v' + VERSION;
 // ───── 소리 (0.148.0) ─────
@@ -3802,29 +3802,42 @@ function drawDog(g) {                                            // 반려견 (�
 //   1단 = 예전 색 (경험치 1 파랑 · 그 위 노랑) · 2단 초록 · 3단 보라 · 4단 흰색 · 5단 분홍 · 그 위는 색이 돌아감. 끝 없음
 // 0.163.0: 단계는 뾰족 수로: 1단 마름모(2) → 3 · 4 · 5 … 뾰족 (GEM_PTS_MAX 에서 멈춤). 그림: pixelfx pickups/xp-gem 을 PFX.sprite 로 한 번 그려 두고 되씀
 // 0.163.1: 노란 보석 없앰 — 모두 파랑, 단계는 경험치 양으로: 1 이하 1단, 2 이상 2단, 4 이상 3단 … (1 짜리 보석이 2^(단-1) 개 모인 만큼). 같은 단계끼리 합치면 한 단 위
-const GEM_MERGE = {pad: 2}, GEM_PTS_MAX = 8, GEM_COL = '#4cf';
+// 0.166.0: 보석은 흩어져 떨어지고 (GEM_SPLIT 조각까지 — 1 짜리 조각으로), 화면 안에 있을 때만 같은 단계끼리 reach 안이면 서로 끌려가 T 초에 걸쳐 합쳐짐 → 한 단계씩.
+//   합친 뒤 cool 초는 다시 안 합침 (단계가 하나씩 보이게). 화면 밖은 합치지 않음 (예전엔 안 보이는 사이 다 합쳐져 있었음)
+const GEM_MERGE = {pad: 2, reach: 40, T: 0.25, cool: 0.15}, GEM_SPLIT = 16, GEM_SPLIT_CAP = 400, GEM_PTS_MAX = 8, GEM_COL = '#4cf';
+const GEM_MARK_LV = 4;                                           // 이 단계부터 화면 밖에 있으면 가장자리 표시 + 주인공까지 옅은 선
 const gemLv = g => g.v < 2 ? 1 : Math.floor(Math.log2(g.v)) + 1;
 const gemCol = g => GEM_COL;
 const gemR = g => (5 + Math.min(4, gemLv(g) - 1) * 0.5) * GEM_SIZE;
 const gemPts = g => Math.min(GEM_PTS_MAX, gemLv(g) + 1);
 let GEM_PAL = null;
 const gemPal = g => GEM_PAL || (GEM_PAL = colRamp('#44ccff'));   // colRamp 는 6자리 hex
-function mergeGems() {
-  const C = 16, grid = new Map(), ok = g => !g.dead && !g.air && !g.pull;
+function mergeGems(dt) {
+  const p = G.p, M = GEM_MERGE, onS = g => Math.abs(g.x - p.x) < W / 2 - 4 && Math.abs(g.y - p.y) < H / 2 - 4;
+  for (const g of G.gems) {                                      // ① 합쳐지는 중인 쌍: 둘이 가운데로 끌려감 (점점 빨리) → 닿으면 하나로
+    if (g.cool > 0) g.cool -= dt;
+    const m = g.mg; if (!m || !m.lead) continue;
+    const o = m.o;
+    if (g.dead || o.dead || g.pull || o.pull) { g.mg = null; o.mg = null; continue; }
+    m.t += dt; const k = Math.min(1, m.t / M.T), e = k * k, cx = (m.gx + m.ox) / 2, cy = (m.gy + m.oy) / 2;
+    g.x = m.gx + (cx - m.gx) * e; g.y = m.gy + (cy - m.gy) * e; o.x = m.ox + (cx - m.ox) * e; o.y = m.oy + (cy - m.oy) * e;
+    if (k >= 1) { g.v += o.v; o.dead = true; g.mg = null; o.mg = null; g.pop = 0.25; g.cool = M.cool; }
+  }
+  const C = 32, grid = new Map(), ok = g => !g.dead && !g.air && !g.pull && !g.mg && !(g.cool > 0) && onS(g);   // ② 새 쌍 찾기 (화면 안만)
   for (const g of G.gems) if (ok(g)) { const k = ((g.x / C) | 0) + ',' + ((g.y / C) | 0); (grid.get(k) || grid.set(k, []).get(k)).push(g); }
   for (const g of G.gems) {
     if (!ok(g)) continue;
-    const cx = (g.x / C) | 0, cy = (g.y / C) | 0;
-    for (let ox = -1; ox <= 1 && ok(g); ox++) for (let oy = -1; oy <= 1 && ok(g); oy++) {
+    const cx = (g.x / C) | 0, cy = (g.y / C) | 0, L = gemLv(g);
+    let best = null, bd = Infinity;
+    for (let ox = -2; ox <= 2; ox++) for (let oy = -2; oy <= 2; oy++) {
       const b = grid.get((cx + ox) + ',' + (cy + oy)); if (!b) continue;
       for (const o of b) {
-        if (o === g || !ok(o) || gemLv(o) !== gemLv(g)) continue;
-        const R = gemR(g) + gemR(o) + GEM_MERGE.pad;
-        if ((g.x - o.x) ** 2 + (g.y - o.y) ** 2 > R * R) continue;
-        g.x = (g.x + o.x) / 2; g.y = (g.y + o.y) / 2; g.v += o.v; g.pop = 0.25;
-        o.dead = true; break;
+        if (o === g || !ok(o) || gemLv(o) !== L) continue;
+        const R = gemR(g) + gemR(o) + M.reach, d2 = (g.x - o.x) ** 2 + (g.y - o.y) ** 2;
+        if (d2 <= R * R && d2 < bd) { bd = d2; best = o; }
       }
     }
+    if (best) { g.mg = {lead: true, o: best, t: 0, gx: g.x, gy: g.y, ox: best.x, oy: best.y}; best.mg = {lead: false, o: g}; }
   }
 }
 function drawGem(g) {
@@ -3890,6 +3903,7 @@ function drawCoin(c) {                                           // pixelfx 가 
 const GEM_PULL = 420, MAG_PULL0 = 840, MAG_ACC = 1600;   // 보석 끌림 빠르기 (px/초) · 자석으로 끌릴 때 처음 · 가속 (px/초², 0.119.0)
 const GEM_G = 900;                    // 보석 중력 (px/초²)
 function dropGems(x, y, v, n) {
+  if (G.gems.length < GEM_SPLIT_CAP) n = Math.max(n, Math.min(GEM_SPLIT, Math.ceil(v - 1e-9)));   // 0.166.0: 1 짜리 조각들로 흩어져 떨어짐 (화면 안에서 다시 합쳐짐)
   for (let i = 0; i < n; i++) {
     const a = Math.random() * Math.PI * 2, sp = n > 1 ? 40 + Math.random() * 90 : 15 + Math.random() * 25;
     G.gems.push({x, y, v: v / n, pull: false, z: 0, vz: n > 1 ? 160 + Math.random() * 100 : 130, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, air: true});
@@ -4477,7 +4491,7 @@ function update(dt) {
     if (d < p.r + 6) { g.dead = true; sfx('gem'); gainXp(g.v * G.s.xpMul * (ownsSub('xp2') ? 2 : 1)); }   // 경험치 증가 배율 · 연구 일지 ×2 (0.112.0)
   }
   for (const g of G.gems) if (g.pop > 0) g.pop -= dt;
-  mergeGems();                                                   // 보석 합치기 (0.159.0)
+  mergeGems(dt);                                                 // 보석 합치기 (0.159.0 · 0.166.0 화면 안에서 한 단계씩 끌려가 합침)
   tickCoins(dt, magnet);                                         // 코인 (0.160.0)
   // 상자: 닿으면 연다 (레벨업 창이 떠 있으면 줄 세워 두었다가 닫힐 때)
   for (const c of G.chests) {
@@ -5058,7 +5072,21 @@ function offscreenMarks(ox, oy) {
     if (sx > -6 && sx < W + 6 && sy > -6 && sy < H + 6) continue;
     ctx.moveTo(px, py); ctx.lineTo(sx, sy); any = true;
   }
-  if (any) { ctx.strokeStyle = 'rgba(255,216,74,.16)'; ctx.lineWidth = 1; ctx.stroke();
+  if (any) { ctx.strokeStyle = 'rgba(255,216,74,.16)'; ctx.lineWidth = 1; ctx.stroke(); }
+  // 화면 밖 큰 보석 (0.166.0): GEM_MARK_LV 단계부터 — 가장자리에 작은 보석 + 주인공까지 옅은 경험치색 선
+  const far = G.gems.filter(g => !g.dead && gemLv(g) >= GEM_MARK_LV && !(g.x + ox > -8 && g.x + ox < W + 8 && g.y - (g.z || 0) + oy > -8 && g.y - (g.z || 0) + oy < H + 8));
+  if (far.length) {
+    ctx.beginPath(); for (const g of far) { ctx.moveTo(px, py); ctx.lineTo(g.x + ox, g.y + oy); }
+    ctx.strokeStyle = 'rgba(68,204,255,.16)'; ctx.lineWidth = 1; ctx.stroke();
+    for (const g of far) {
+      const sx = g.x + ox, sy = g.y + oy, M = 9, dx = sx - W / 2, dy = sy - H / 2, k = Math.min((W / 2 - M) / Math.max(1e-6, Math.abs(dx)), (H / 2 - M) / Math.max(1e-6, Math.abs(dy)));
+      const x = W / 2 + dx * k, y = H / 2 + dy * k, n = gemPts(g);
+      const sp = window.PFX && window.PFX.sprite && window.PFX.sprite('gem', gemCol(g) + n + '_6', {palette: gemPal(g), points: n, r: 6}, 0);
+      if (sp) { ctx.save(); ctx.imageSmoothingEnabled = false; ctx.drawImage(sp.cv, x - sp.ox, y - sp.oy); ctx.restore(); }
+      else { ctx.fillStyle = GEM_COL; ctx.beginPath(); ctx.arc(x, y, 3.5, 0, Math.PI * 2); ctx.fill(); }
+    }
+  }
+  if (any) {
     for (const c of G.coins) {
       if (c.t < 0) continue;
       const sx = c.x + ox, sy = c.y - (c.z || 0) - 12 + oy;
