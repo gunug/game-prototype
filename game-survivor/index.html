@@ -33,7 +33,6 @@ if (window.top === window && innerWidth >= 600 && matchMedia('(pointer: fine)').
   .tl-m{position:absolute;top:20px;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center}
   .tl-m img{width:28px;height:28px;object-fit:cover;object-position:top;border-radius:50%;background:#232634;border:1px solid #556}
   .tl-m.boss img{width:38px;height:38px;border:2px solid var(--gc)}
-  .tl-m.elite i{display:block;width:13px;height:13px;transform:rotate(45deg);background:var(--gc,#bbb);border:1px solid #000}
   .tl-m.done{opacity:.4}
   .tl-now{position:absolute;top:2px;width:2px;height:36px;background:#fff;border-radius:1px;transform:translateX(-1px)}
   /* 보스 체력 줄: 보스마다 한 줄, 아래로 쌓인다. 왼쪽에 얼굴(초상화 위쪽을 잘라) · 오른쪽에 이름 + 줄. 알림은 그 아래 */
@@ -398,7 +397,7 @@ if (window.top === window && innerWidth >= 600 && matchMedia('(pointer: fine)').
 <script>
 'use strict';
 // 버전 — 업데이트마다 올린다. 기능 추가 = 가운데(0.x.0), 수정 · 작은 변경 = 끝(0.0.x). 기록은 docs/기능.md 의 '# 버전'
-const VERSION = '0.153.1';
+const VERSION = '0.154.0';
 const REGEN_T = 2;                    // 체력 재생 주기(초) — 초당 양 × 2 를 2초마다 (0.83.0)
 document.getElementById('ver').textContent = 'v' + VERSION;
 // ───── 소리 (0.148.0) ─────
@@ -507,7 +506,7 @@ const ENEMY_TYPES = {
   //   burst: 죽으면 그 자리에 T 초 예고 원 → 터져 주인공에게 피해
   spitter:  {nm: '침 좀비',     hp: 90,  def: 0, wt: 0.8, spd: 65, dmg: 60,  r: 15, xp: 2, w: 7, /* 0.139.0: 5 → 7 (월드 2 = 쏘는 판) */ color: '#7a6', faceLeft: FACE.spitter,
              shot: {range: 170, cd: 2.4, spd: 115, dmg: 70, r: 6, col: '#ff4a3a', move: 'sine', amp: 18, w: 9}},   // 0.139.0: 침은 물결치며   // 0.85.2: 탄속 230 → 115 · 앞질러 겨눔
-  grenadier:{nm: '수류탄 좀비', hp: 150, def: 0, wt: 1, spd: 55, dmg: 70,  r: 15, xp: 3, w: 3, color: '#675', faceLeft: FACE.grenadier,
+  grenadier:{nm: '수류탄 좀비', hp: 150, def: 0, wt: 1, spd: 55, dmg: 70,  r: 15, xp: 3, w: 1.5, /* 0.154.0: 3 → 1.5 (절반) */ color: '#675', faceLeft: FACE.grenadier,
              lob: {range: 210, cd: 3.2, T: 1.1, aoe: 42, dmg: 130}},
   shielder: {nm: '방패 좀비',   hp: 200, def: 0, wt: 2, spd: 38, dmg: 120, r: 15, xp: 4, w: 3, color: '#a44', faceLeft: FACE.shielder, shield: 25},
   bloater:  {nm: '부푼 좀비',   hp: 160, def: 0, wt: 1.5, spd: 48, dmg: 100, r: 15, xp: 3, w: 3, color: '#cc6', faceLeft: FACE.bloater,
@@ -4354,6 +4353,10 @@ function drawWeapon(w, m) {
 
 function circle(x, y, r, c) { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); }
 
+// 바닥 타일 그림 → 패턴 (월드마다 한 번 만들어 둠)
+const FLOOR_IMG = {}, FLOOR_PAT = {};
+for (const id of [1, 2, 3]) { const im = new Image(); im.onload = () => { FLOOR_IMG[id] = im; }; im.src = `images/floor_w${id}.png?v=${VERSION}`; }
+const floorPat = w => FLOOR_PAT[w.id] || (FLOOR_IMG[w.id] ? (FLOOR_PAT[w.id] = ctx.createPattern(FLOOR_IMG[w.id], 'repeat')) : null);
 function draw() {
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   ctx.fillStyle = '#1f2125'; ctx.fillRect(0, 0, W, H);             // 아스팔트
@@ -4366,18 +4369,23 @@ function draw() {
     ctx.translate(W / 2, H / 2); ctx.scale(z, z); ctx.translate(-fx, -fy);
   }
 
-  // 바닥: 블록 줄 + 큰 간격마다 노란 점선 차선
-  ctx.strokeStyle = '#272a2f'; ctx.lineWidth = 1; ctx.beginPath();
-  const S = 64;
-  for (let x = ((ox % S) + S) % S; x < W; x += S) { ctx.moveTo(x, 0); ctx.lineTo(x, H); }
-  for (let y = ((oy % S) + S) % S; y < H; y += S) { ctx.moveTo(0, y); ctx.lineTo(W, y); }
-  ctx.stroke();
+  // 바닥 (0.154.0): 월드마다 이음매 없는 타일 (ComfyUI seamless, tools/make_floor.py). 그림이 아직이면 예전 블록 줄
+  const S = 64, fp = floorPat(G.world);
+  if (fp) { fp.setTransform(new DOMMatrix([1, 0, 0, 1, ox, oy])); ctx.fillStyle = fp; ctx.fillRect(-W, -H, W * 3, H * 3); }
+  else {
+    ctx.strokeStyle = '#272a2f'; ctx.lineWidth = 1; ctx.beginPath();
+    for (let x = ((ox % S) + S) % S; x < W; x += S) { ctx.moveTo(x, 0); ctx.lineTo(x, H); }
+    for (let y = ((oy % S) + S) % S; y < H; y += S) { ctx.moveTo(0, y); ctx.lineTo(W, y); }
+    ctx.stroke();
+  }
   const LANE = S * 8;
+  if (G.world.id === 1) {                                        // 노란 점선 차선은 도심(월드 1)만
   ctx.strokeStyle = 'rgba(230,190,60,.28)'; ctx.lineWidth = 4; ctx.setLineDash([36, 28]);
   ctx.lineDashOffset = -ox;
   ctx.beginPath();
   for (let y = ((oy % LANE) + LANE) % LANE; y < H; y += LANE) { ctx.moveTo(0, y); ctx.lineTo(W, y); }
   ctx.stroke(); ctx.setLineDash([]); ctx.lineDashOffset = 0;
+  }
 
   ctx.save(); ctx.translate(ox, oy);
 
@@ -4888,7 +4896,7 @@ function buildTimeline() {
   const Wd = G.world, pct = at => Math.min(100, at / Wd.dur * 100) + '%', img = n => `images/portrait_${n}.png?v=${VERSION}`;
   let h = '';
   Wd.mobs.filter(m => !m.eliteOnly).forEach(m => { h += `<div class="tl-m mob" data-at="${m.at}" style="left:${pct(m.at)}" title="${ENEMY_TYPES[m.type].nm} ${fmt(m.at)}"><img src="${img(m.type)}" alt=""></div>`; });
-  G.elites.forEach(ev => { h += `<div class="tl-m elite" data-at="${ev.at}" data-g="${ev.grade}" style="left:${pct(ev.at)}" title="엘리트 ${fmt(ev.at)}"><i></i></div>`; });
+  // 엘리트 마름모는 뺌 (0.154.0) — 엘리트는 나올 때 알림 글로만
   Wd.bosses.forEach(ev => { const B = BOSSES[ev.id]; h += `<div class="tl-m boss" data-at="${ev.at}" style="left:${pct(ev.at)};--gc:${gradeCol(B.grade)}" title="${B.nm} ${fmt(ev.at)}"><img src="${img(B.sprite)}" alt=""></div>`; });
   $('timeline').querySelector('.tl-marks').innerHTML = h;
 }
