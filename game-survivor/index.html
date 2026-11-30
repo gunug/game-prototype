@@ -22,6 +22,7 @@ if (window.top === window && innerWidth >= 600 && matchMedia('(pointer: fine)').
   .top{padding:2px 56px 2px 0;min-height:22px;display:flex;gap:14px;align-items:center;font-size:14px;pointer-events:none}
   .top a{pointer-events:auto;color:#9ab;text-decoration:none}
   .top b{color:#fff}
+  .top>span{white-space:nowrap}   /* 0.160.0: 코인 칸이 들어와도 줄바꿈 없게 */
   .bar{height:10px;background:#2a2d38;border-radius:5px;overflow:hidden}
   .bar>i{display:block;height:100%;width:0}
   /* 월드 타임라인 — 체력 · 경험치 줄 아래. 잡몹이 풀리는 때(그림) · 엘리트(회색 마름모 — 등급 색은 나온 뒤에) · 보스(큰 그림, 등급 색 고리) */
@@ -226,7 +227,7 @@ if (window.top === window && innerWidth >= 600 && matchMedia('(pointer: fine)').
   .foeRow .fn small{font-size:11px;font-weight:400;color:#9ab;margin-left:6px}
   .foeRow .fs{color:#aab;font-variant-numeric:tabular-nums}
   .foeRow .fx{color:#ffcf8a}
-  #pban,#perm{justify-content:flex-start;padding:48px 0 24px;overflow-y:auto;z-index:20}   /* 영구 업그레이드도 같은 꼴 (0.125.3) */
+  #pban,#perm,#shop{justify-content:flex-start;padding:48px 0 24px;overflow-y:auto;z-index:20}   /* 영구 업그레이드도 같은 꼴 (0.125.3) */
   .pbanCnt{font-size:15px;color:#ccd}.pbanCnt b{color:#ffd84a}
   .pbanList{width:min(520px,94vw)}.pbanList h3{margin:10px 0 6px;font-size:13px;color:#9ab;letter-spacing:.1em}
   .pbanGrid{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}   /* 0.125.2: 한 줄 4칸 */
@@ -238,6 +239,12 @@ if (window.top === window && innerWidth >= 600 && matchMedia('(pointer: fine)').
   .pbTog.on img.pi,.pbTog.on span{filter:grayscale(1);opacity:.45}
   .pbTog img.seal{position:absolute;left:50%;top:4px;transform:translateX(-50%) rotate(-12deg);height:30px;image-rendering:pixelated;filter:drop-shadow(0 1px 2px #000)}
   .pbTog:disabled{cursor:default}
+  /* 상점 (0.160.0): 값은 금색, 모자라면 잿빛, 산 것은 '보유' */
+  .top .coinHud{display:inline-flex;align-items:center;gap:3px;white-space:nowrap}
+  .shopIt .pr{display:flex;align-items:center;gap:2px;font-size:10.5px;font-weight:800;color:#ffd84a}
+  .shopIt small{font-size:9px;color:#9ab}
+  .shopIt:disabled:not(.own){opacity:.55}.shopIt:disabled:not(.own) .pr{color:#999}
+  .shopIt.own{background:#1a1c24;border-color:#3a3d48}.shopIt.own .pr{color:#7fa8ff}
   /* 아직 해금 안 된 무기 (0.153.1): 흑백 + 자물쇠, 고를 수 없음 */
   .pbTog.lock{opacity:1;background:#1a1c24;border-color:#2e313c;color:#666}
   .pbTog.lock img.pi{filter:grayscale(1) brightness(.4)}
@@ -287,6 +294,7 @@ if (window.top === window && innerWidth >= 600 && matchMedia('(pointer: fine)').
   <a href="../index.html" target="_top">← 프로토타입 목록</a>
   <span>시간 <b id="time">0:00</b></span>
   <span>처치 <b id="kills">0</b></span>
+  <span class="coinHud"><svg viewBox="0 0 16 16" width="12" height="12" aria-label="코인"><circle cx="8" cy="8" r="7" fill="#c48412"/><circle cx="8" cy="8" r="5.2" fill="#f0b424"/></svg><b id="coinHud">0</b></span>
   <span class="hint">WASD 이동 · P 일시정지</span>
   <button id="pauseBtn">II</button>
 </div>
@@ -313,18 +321,25 @@ if (window.top === window && innerWidth >= 600 && matchMedia('(pointer: fine)').
   <div class="hint" id="startHint">1단계 — 월드를 고른다. 방향키로 고르고 Enter (또는 1 · 2 · 3). WASD 로 피하고, 총은 저절로 쏜다.</div>
   <div class="sec">월드</div>
   <div class="row1" id="worldList"></div>
-  <div class="btns"><button id="permBtn">영구 업그레이드</button><button id="pbanBtn">영구 봉인</button><button class="sub" id="setBtn">설정</button></div>
+  <div class="btns"><button id="shopBtn">상점</button><button id="permBtn">영구 업그레이드</button><button id="pbanBtn">영구 봉인</button><button class="sub" id="setBtn">설정</button></div>
+</div>
+<div class="overlay" id="shop" hidden>
+  <h2>상점</h2>
+  <div class="hint">보스 · 몹이 떨군 코인으로 산다. 월드 · 캐릭터 · 무기 · 보조는 사야 나온다 (캐릭터를 사면 그 캐릭터 무기 · 보조도).</div>
+  <div class="pbanCnt" id="shopCnt"></div>
+  <div class="pbanList" id="shopList"></div>
+  <div class="btns"><button class="sub" id="shopBack" data-neg>뒤로</button></div>
 </div>
 <div class="overlay" id="pban" hidden>
   <h2>영구 봉인</h2>
-  <div class="hint">보스 상자에서 칸을 얻는다. 켜 둔 것은 다음 판부터 레벨업 · 상자에 나오지 않는다 (시작 무기 · 보조는 그대로).</div>
+  <div class="hint">상점에서 칸을 산다. 켜 둔 것은 다음 판부터 레벨업 · 상자에 나오지 않는다 (시작 무기 · 보조는 그대로).</div>
   <div class="pbanCnt" id="pbanCnt"></div>
   <div class="pbanList" id="pbanList"></div>
   <div class="btns"><button class="sub" id="pbanBack" data-neg>뒤로</button></div>
 </div>
 <div class="overlay" id="settings" hidden>
   <h2>설정</h2>
-  <div class="hint">게임 초기화 — 기록 · 클리어 · 난이도 · 영구 업그레이드 · 영구 봉인 · 해금이 모두 처음으로 돌아간다.</div>
+  <div class="hint">게임 초기화 — 기록 · 클리어 · 난이도 · 코인 · 영구 업그레이드 · 영구 봉인 · 해금이 모두 처음으로 돌아간다.</div>
   <div class="btns"><button id="sfxBtn">효과음 켬</button><button id="bgmBtn">음악 켬</button></div>
   <div class="btns"><button id="resetBtn">게임 초기화</button><button class="sub" id="settingsBack" data-neg>뒤로</button></div>
   <div class="hint">효과음: Kenney.nl (CC0) · 음악: 직접 만듦</div>
@@ -336,7 +351,7 @@ if (window.top === window && innerWidth >= 600 && matchMedia('(pointer: fine)').
 </div>
 <div class="overlay" id="perm" hidden>
   <h2>영구 업그레이드</h2>
-  <div class="hint">보스(중간 · 최종)를 잡으면 나오는 보스 상자에서 고른다. 판이 끝나도 남고, 모든 캐릭터 · 월드에 붙는다.</div>
+  <div class="hint">상점에서 코인으로 산다. 판이 끝나도 남고, 모든 캐릭터 · 월드에 붙는다.</div>
   <div class="pbanList" id="permList"></div>
   <div class="btns"><button class="sub" id="permBack" data-neg>뒤로</button></div>
 </div>
@@ -408,11 +423,11 @@ if (window.top === window && innerWidth >= 600 && matchMedia('(pointer: fine)').
   <div class="btns"><button class="sub" id="infoClose" data-neg>닫기</button></div>
 </div>
 
-<script type="module" src="vendor/pixelfx/bridge.js?v=0.155.0"></script>   <!-- 픽셀 이펙트 (0.149.0, patch-gg/pixelfx MIT) · ?v= 는 bridge.js 를 고칠 때 올림 (캐시) -->
+<script type="module" src="vendor/pixelfx/bridge.js?v=0.160.0"></script>   <!-- 픽셀 이펙트 (0.149.0, patch-gg/pixelfx MIT) · ?v= 는 bridge.js 를 고칠 때 올림 (캐시) -->
 <script>
 'use strict';
 // 버전 — 업데이트마다 올린다. 기능 추가 = 가운데(0.x.0), 수정 · 작은 변경 = 끝(0.0.x). 기록은 docs/기능.md 의 '# 버전'
-const VERSION = '0.159.0';
+const VERSION = '0.160.0';
 const REGEN_T = 2;                    // 체력 재생 주기(초) — 초당 양 × 2 를 2초마다 (0.83.0)
 document.getElementById('ver').textContent = 'v' + VERSION;
 // ───── 소리 (0.148.0) ─────
@@ -1129,7 +1144,7 @@ const wboxPos = (wi, k) => { const a = (k / WBOX_W[wi].length) * Math.PI * 2 + w
 const WBOSS_WAKE = 220, WBOSS = {size: 1.7, hp: 5000, dmg: 1.8, grade: 3};   // hp: 체력 (× 월드 · 난이도 배율) — 기준 무기(DPS 100)로 50초   // grade 3 = 전설(주황)
 const WBOSS_TYPE = ['brute', 'shielder', 'regener'];
 function pickWboss(wi) {
-  const found = getWfound(), cand = (WBOX_W[wi] || []).map((w, k) => ({w, k})).filter(o => WEAPONS[o.w] && !found.includes(o.w));
+  const cand = (WBOX_W[wi] || []).map((w, k) => ({w, k})).filter(o => WEAPONS[o.w]);   // 0.160.0: 무기 상자 없앰 — 자리만 빌림, 판마다 늘 나옴 (잡으면 코인)
   if (!cand.length) return null;
   const o = cand[Math.floor(Math.random() * cand.length)];
   return {w: o.w, ...wboxPos(wi, o.k), type: WBOSS_TYPE[wi] || 'brute', awake: false, t: 0};
@@ -1165,7 +1180,7 @@ const getRec = (w, d) => JSON.parse(localStorage.getItem(recKey(w, d)) || '{"t":
 // 1단계: 월드 선택 → 2단계: 캐릭터 선택 → (시작 무기 선택) → 게임
 function showWorlds() {
   G = null;
-  ['over', 'clear', 'levelup', 'pause', 'wpnSel', 'subSel', 'charSel', 'perm', 'pban', 'settings', 'resetAsk'].forEach(id => $(id).hidden = true);
+  ['over', 'clear', 'levelup', 'pause', 'wpnSel', 'subSel', 'charSel', 'perm', 'pban', 'shop', 'settings', 'resetAsk'].forEach(id => $(id).hidden = true);
   const box = $('worldList'); box.innerHTML = '';
   for (let i = 0; i < WORLD_SLOTS; i++) {
     const w = WORLDS[i], b = document.createElement('button'), col = document.createElement('div');
@@ -1179,7 +1194,7 @@ function showWorlds() {
       if (w.img) b.style.setProperty('--wbg', `url(images/${w.img}.png?v=${VERSION})`);   // 월드 그림을 칸 배경에 (0.139.1)
       if (!worldOpen(i)) {                                         // 잠긴 월드 (0.139.0)
         b.disabled = true; b.classList.add('wlock');
-        b.innerHTML = `<div class="wn">${w.name}</div><div class="wd wl">${LOCK_SVG} ${WORLDS[i - 1].name} 클리어</div>`;
+        b.innerHTML = `<div class="wn">${w.name}</div><div class="wd wl">${LOCK_SVG} 상점에서 해금</div>`;
         box.appendChild(col); continue;
       }
       b.innerHTML = `<div class="wn">${w.name}</div>
@@ -1221,13 +1236,13 @@ function setDiff(wid, d) { const o = diffMap(); o[wid] = Math.min(diffOpen(wid),
 // 영구 봉인 페이지 (0.125.0): 무기(새 무기로 나옴) · 보조 · 업그레이드를 켜고 끔. 켠 수 ≤ 칸
 const PBAN_GROUPS = () => [
   ['무기', Object.keys(WEAPONS).map(id => ({id: 'new_' + id, nm: WEAPONS[id].nm, img: `weapon_${id}`, lock: !unlockedW().includes(id)}))],   // 해금 전 무기는 잠금 (0.153.1)
-  ['보조', UPGRADES.filter(u => u.sub).map(u => ({id: u.id, nm: u.sub, img: `item_${u.id}`}))],
+  ['보조', UPGRADES.filter(u => u.sub).map(u => ({id: u.id, nm: u.sub, img: `item_${u.id}`, lock: !subOpen(u.id)}))],   // 사지 않은 보조도 잠금 (0.160.0)
   ['업그레이드', UPGRADES.filter(u => !u.sub).map(u => ({id: u.id, nm: u.nm, img: u.tup ? `item_give_${u.tup}` : `item_${u.id}`}))],
 ];
 function showPban() {
   $('worldSel').hidden = true;
   const o = getPban(), on = new Set(pbanOn()), full = on.size >= o.n;
-  $('pbanCnt').innerHTML = `봉인 <b>${on.size}</b> / ${o.n} 칸` + (o.n ? '' : ' — 보스 상자에서 칸을 얻는다');
+  $('pbanCnt').innerHTML = `봉인 <b>${on.size}</b> / ${o.n} 칸` + (o.n ? '' : ' — 상점에서 칸을 산다');
   $('pbanList').innerHTML = PBAN_GROUPS().map(([g, list]) => `<h3>${g}</h3><div class="pbanGrid">` + list.map(q =>
     `<button class="pbTog${on.has(q.id) ? ' on' : ''}" data-id="${q.id}"${!on.has(q.id) && (full || q.lock) ? ' disabled' : ''}${q.lock && !on.has(q.id) ? ' data-lock' : ''}><img class="pi" src="images/${q.img}.png?v=${VERSION}" alt="" onerror="this.remove()"><span>${q.nm}</span>${on.has(q.id) ? `<img class="seal" src="images/item_banish.png?v=${VERSION}" alt=""><i>봉인됨</i>` : ''}</button>`).join('') + '</div>').join('');
   $('pbanList').querySelectorAll('.pbTog[data-lock]').forEach(b => { b.classList.add('lock'); b.insertAdjacentHTML('beforeend', LOCK_SVG); });
@@ -1237,7 +1252,7 @@ function showPban() {
 function pbanToggle(id) {
   const o = getPban(); o.on = pbanOn();
   const k = o.on.indexOf(id);
-  if (k >= 0) o.on.splice(k, 1); else if (o.on.length < o.n && !PBAN_GROUPS()[0][1].some(q => q.id === id && q.lock)) o.on.push(id); else return;
+  if (k >= 0) o.on.splice(k, 1); else if (o.on.length < o.n && !PBAN_GROUPS().some(g => g[1].some(q => q.id === id && q.lock))) o.on.push(id); else return;
   setPban(o); const y = $('pban').scrollTop; showPban(); $('pban').scrollTop = y;
 }
 $('pbanBtn').onclick = () => showPban();
@@ -1257,9 +1272,56 @@ $('resetYes').onclick = () => {
   selWorld = 0; charIdx = 0; showWorlds();
 };
 // 잠금 (0.139.0): 월드 n 은 월드 n-1 을 (아무 LV) 클리어해야 열림. 캐릭터는 생존자만 열려 있고, 처음 깬 (월드, LV) 하나마다 다음 캐릭터 하나 (CHARACTERS 순서)
-const worldOpen = i => i === 0 || (WORLDS[i - 1] && Array.from({length: DIFF_MAX}, (_, d) => getRec(WORLDS[i - 1].id, d + 1).clear).some(Boolean));
 const clearCount = () => WORLDS.reduce((n, w) => n + Array.from({length: DIFF_MAX}, (_, d) => getRec(w.id, d + 1).clear ? 1 : 0).reduce((a, b) => a + b, 0), 0);
-const charOpen = i => i === 0 || i <= clearCount();
+// ───── 상점 (0.160.0) ───── 해금은 상점으로만 — 첫 월드 · 첫 캐릭터만 처음부터. 보조도 모두 잠김 (캐릭터를 사면 그 캐릭터 보조는 열림)
+//   코인: 보스 · 몹이 떨굼 (COIN). localStorage 'survivor.coin' = 가진 코인 · 'survivor.shop' = {w: [월드 칸], c: [캐릭터 id], s: [보조 id]} · 무기는 'survivor.wfound' 그대로
+const COIN = {mob: 0.02, elite: 2, wboss: 5, boss: 10, final: 30};   // mob: 일반 몹 한 마리가 1개 떨굴 확률 (합친 몹은 마리 수만큼 굴림) · 나머지는 개수
+const PRICE = {world: 60, char: 45, weapon: 30, sub: 15, perm: 15};
+const COIN_SVG = '<svg viewBox="0 0 16 16" width="12" height="12" aria-label="코인"><circle cx="8" cy="8" r="7" fill="#c48412"/><circle cx="8" cy="8" r="5.2" fill="#f0b424"/><path d="M8 4.5l1 2.3 2.4.2-1.8 1.6.6 2.4L8 9.7 5.8 11l.6-2.4L4.6 7l2.4-.2z" fill="#ffe066"/></svg>';
+const getCoin = () => Math.max(0, Math.floor(+localStorage.getItem('survivor.coin') || 0));
+const addCoin = n => localStorage.setItem('survivor.coin', String(Math.max(0, getCoin() + n)));
+function getShop() {
+  let o; try { o = JSON.parse(localStorage.getItem('survivor.shop') || 'null'); } catch (_) { o = null; }
+  if (!o || typeof o !== 'object') {                             // 처음 (0.160.0 전 저장): 그동안 클리어로 열린 월드 · 캐릭터는 산 것으로 옮김
+    const cc = clearCount();
+    o = {w: WORLDS.map((_, i) => i).filter(i => i === 0 || Array.from({length: DIFF_MAX}, (_, d) => getRec(WORLDS[i - 1].id, d + 1).clear).some(Boolean)),
+         c: CHARACTERS.filter((_, i) => i === 0 || i <= cc).map(c => c.id), s: []};
+    localStorage.setItem('survivor.shop', JSON.stringify(o));
+  }
+  return {w: Array.isArray(o.w) ? o.w : [], c: Array.isArray(o.c) ? o.c : [], s: Array.isArray(o.s) ? o.s : []};
+}
+const setShop = o => localStorage.setItem('survivor.shop', JSON.stringify(o));
+const worldOpen = i => i === 0 || getShop().w.includes(i);
+const charOpen = i => i === 0 || getShop().c.includes(CHARACTERS[i].id);
+const subOpen = id => getShop().s.includes(id) || CHARACTERS.some((c, i) => c.sub === id && charOpen(i));
+const SHOP_GROUPS = () => { const wf = unlockedW(); return [
+  ['월드', WORLDS.slice(0, WORLD_SLOTS).map((w, i) => ({key: 'w' + i, nm: w.name, img: w.img, own: worldOpen(i), price: PRICE.world, buy: o => o.w.push(i)}))],
+  ['캐릭터', CHARACTERS.map((c, i) => ({key: 'c' + c.id, nm: c.nm, img: 'portrait_' + c.sprite, own: charOpen(i), price: PRICE.char, buy: o => o.c.push(c.id)}))],
+  ['무기', Object.keys(WEAPONS).map(id => ({key: 'n' + id, nm: WEAPONS[id].nm, img: 'weapon_' + id, own: wf.includes(id), price: PRICE.weapon,
+    buy: () => localStorage.setItem('survivor.wfound', JSON.stringify([...getWfound(), id]))}))],
+  ['보조', UPGRADES.filter(u => u.sub).map(u => ({key: 's' + u.id, nm: u.sub, img: 'item_' + u.id, own: subOpen(u.id), price: PRICE.sub, buy: o => o.s.push(u.id)}))],
+  ['영구 업그레이드', [...PERMS.map(q => ({key: 'p' + q.id, nm: q.nm, img: q.img, lv: q.cnt ? `${permLv(q.id)} / ${q.max}회` : `${permLv(q.id)}단계`, max: q.max && permLv(q.id) >= q.max, price: PRICE.perm, perm: q.id})),
+    {key: 'pseal', nm: '봉인 칸', img: 'item_banish', lv: `${getPban().n}칸`, price: PRICE.perm, perm: 'seal'}]],
+]; };
+function showShop() {
+  $('worldSel').hidden = true;
+  const c = getCoin();
+  $('shopCnt').innerHTML = `${COIN_SVG} 코인 <b>${c}</b>`;
+  $('shopList').innerHTML = SHOP_GROUPS().map(([g, list]) => `<h3>${g}</h3><div class="pbanGrid">` + list.map(q => { const done = q.own || q.max;
+    return `<button class="pbTog shopIt${done ? ' own' : ''}" data-key="${q.key}"${done || c < q.price ? ' disabled' : ''}><img class="pi" src="images/${q.img}.png?v=${VERSION}" alt="" onerror="this.remove()"><span>${q.nm}</span>${q.lv ? `<small>${q.lv}</small>` : ''}<b class="pr">${q.own ? '보유' : q.max ? '최대' : COIN_SVG + q.price}</b></button>`; }).join('') + '</div>').join('');
+  $('shopList').querySelectorAll('.shopIt').forEach(b => b.onclick = () => shopBuy(b.dataset.key));
+  $('shop').hidden = false;
+}
+function shopBuy(key) {
+  const it = SHOP_GROUPS().flatMap(g => g[1]).find(q => q.key === key);
+  if (!it || it.own || it.max || getCoin() < it.price) return;
+  addCoin(-it.price);
+  if (it.perm) permUp(it.perm); else { const o = getShop(); it.buy(o); setShop(o); }
+  sfx('levelup');
+  const y = $('shop').scrollTop; showShop(); $('shop').scrollTop = y;
+}
+$('shopBtn').onclick = () => showShop();
+$('shopBack').onclick = () => showWorlds();
 function pickWorld(i) { if (!WORLDS[i] || !worldOpen(i)) return; selWorld = i; showChars(); }
 let selWorld = 0;
 function showChars() {
@@ -1270,7 +1332,7 @@ function showChars() {
   // 0.112.0: 캐릭터는 무작위 3명만 나옴 (창을 열 때마다 새로)
   const pool = CHARACTERS.map((_, i) => i).filter(charOpen); pickChars = [];   // 열린 캐릭터만 (0.139.0)
   const nLock = CHARACTERS.length - pool.length;
-  if (nLock) $('charHint').textContent += ` · 잠긴 캐릭터 ${nLock} — 처음 깬 월드 · LV 마다 하나씩 열림`;
+  if (nLock) $('charHint').textContent += ` · 잠긴 캐릭터 ${nLock} — 상점에서 해금`;
   while (pickChars.length < 3 && pool.length) pickChars.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
   pickChars.sort((a, b) => a - b);
   pickChars.forEach(i => { const c = CHARACTERS[i];
@@ -1421,7 +1483,7 @@ function newGame(wi, weaponId, subId) {
     p: {x: 0, y: 0, vx: 0, vy: 0, r: 14, speed: C.speed * (C.pen === 'slow' ? 0.9 : 1) * permMul('move'), hp: C.hp * (C.pen === 'weak' ? 0.5 : 1) * permMul('hp'), maxHp: C.hp * (C.pen === 'weak' ? 0.5 : 1) * permMul('hp'), inv: 0, face: 1, walk: 0, move: 0},   // 패널티 '약골' 체력 ×0.5 (0.112.0)
     s: newStats(C), tl: newTl(),
     ups: {},
-    enemies: [], allies: [], bullets: [], eshots: [], pv: {x: 0, y: 0}, gems: [], chests: [], mags: [], pools: [], hatch: [], air: [], walls: [], wallMap: new Map(), wallNotch: new Set(), wallThrows: [], wallGrows: [], wallRes: new Set(), flowP: null, flowE: null, flowDirty: false, chestQ: 0, bossQ: 0, banned: new Set(pbanOn()), pickUse: {reroll: 0, ban: 0}, banMode: false, pickKind: 'lv', fx: [], texts: [],
+    enemies: [], allies: [], bullets: [], eshots: [], pv: {x: 0, y: 0}, gems: [], coins: [], chests: [], mags: [], pools: [], hatch: [], air: [], walls: [], wallMap: new Map(), wallNotch: new Set(), wallThrows: [], wallGrows: [], wallRes: new Set(), flowP: null, flowE: null, flowDirty: false, chestQ: 0, bossQ: 0, banned: new Set(pbanOn()), pickUse: {reroll: 0, ban: 0}, banMode: false, pickKind: 'lv', fx: [], texts: [],
     spawnAcc: 0, missed: 0, choices: [], inputLock: 0,
     evDone: new Set(), banner: null, finalDead: false,
     meats: [], wdrops: [], dog: null, fistT: 0,
@@ -1560,7 +1622,7 @@ function wbookHtml() {
   return Object.keys(WEAPONS).map(id => {
     const W = WEAPONS[id], st = baseStat(id), gv = TRAITS.filter(t => giveable(W, t));
     const open = unlockedW().includes(id), wi = WBOX_W.findIndex(l => l.includes(id)), ch = CHARACTERS.find(c => c.weapon === id);   // 해금 (0.141.0)
-    const how = open ? '' : `<div class="fx wl">${LOCK_SVG} ${ch ? ch.nm + ' 해금 시' : wi >= 0 ? WORLDS[wi].name + ' 무기 상자' : ''}</div>`;
+    const how = open ? '' : `<div class="fx wl">${LOCK_SVG} 상점에서 해금${ch ? ` (또는 ${ch.nm})` : ''}</div>`;
     return `<div class="foeRow wb${open ? '' : ' wlocked'}"><img src="images/weapon_${id}.png?v=${VERSION}" alt=""><div style="flex:1;min-width:0">
       <div class="fn">${W.nm}<small>${W.sh}</small></div>${how}<div class="fd">${W.ds}</div>
       ${statsHtml(wpnStats(W), st)}${W.badges.length ? badgesHtml(W.badges, st) : ''}
@@ -1617,6 +1679,7 @@ const NAV_ROWS = {
   title:    ['#title .btns button'],
   worldSel: ['#worldList .world', '#worldSel .btns button'],
   pban:     ['#pbanList .pbTog', '#pban .btns button'],
+  shop:     ['#shopList .shopIt', '#shop .btns button'],
   perm:     ['#perm .btns button'],
   settings: ['#settings .btns button'],
   resetAsk: ['#resetAsk .btns button'],
@@ -1633,7 +1696,7 @@ const NAV_ROWS = {
   sbook:    ['#sbook .btns button'],
   pbook:    ['#pbook .btns button'],
 };
-const NAV_ORDER = ['resetAsk', 'settings', 'pban', 'perm', 'info', 'foes', 'wbook', 'sbook', 'pbook', 'levelup', 'pause', 'over', 'clear', 'subSel', 'wpnSel', 'charSel', 'worldSel', 'title'];   // 겹치면 앞이 이긴다
+const NAV_ORDER = ['resetAsk', 'settings', 'shop', 'pban', 'perm', 'info', 'foes', 'wbook', 'sbook', 'pbook', 'levelup', 'pause', 'over', 'clear', 'subSel', 'wpnSel', 'charSel', 'worldSel', 'title'];   // 겹치면 앞이 이긴다
 const nav = {scr: null, r: 0, cs: [], el: null, needNeutral: false, dir: null, hold: 0};
 const navScreen = () => NAV_ORDER.find(id => !$(id).hidden) || null;
 const navRows = () => (NAV_ROWS[nav.scr] || []).map(q => [...document.querySelectorAll(q)].filter(e => !e.disabled)).filter(r => r.length);   // 빈 줄(단추 없음)은 뺀다
@@ -1656,7 +1719,7 @@ function navCur() {
   return row[nav.cs[nav.r]];
 }
 // 격자 창 (0.159.0 — 영구 봉인): 위아래도 화면 자리로 — 바로 위 · 아래 줄에서 가로로 가장 가까운 칸
-const NAV_GRID = new Set(['pban']);
+const NAV_GRID = new Set(['pban', 'shop']);
 function navGrid(dir, rows) {
   const cur = navCur(); if (!cur) return false;
   const c = cur.getBoundingClientRect(), cx = c.left + c.width / 2, cy = c.top + c.height / 2, s = dir === 'D' ? 1 : -1;
@@ -1757,7 +1820,7 @@ function rmItems(scr) {
   if (scr === 'worldSel') {
     const wb = [...$('worldList').querySelectorAll('.world')];
     return {up: Array.from({length: WORLD_SLOTS}, (_, i) => ({label: WORLDS[i] ? WORLDS[i].name : `월드 ${i + 1}`, disabled: !WORLDS[i] || !worldOpen(i),
-              el: wb[i], act: () => pickWorld(i)})), down: [{label: '영구 업그레이드', el: $('permBtn'), act: () => showPerm()}, {label: '영구 봉인', el: $('pbanBtn'), act: () => showPban()}, {label: '설정', el: $('setBtn'), act: showSettings},
+              el: wb[i], act: () => pickWorld(i)})), down: [{label: '상점', el: $('shopBtn'), act: () => showShop()}, {label: '영구 업그레이드', el: $('permBtn'), act: () => showPerm()}, {label: '영구 봉인', el: $('pbanBtn'), act: () => showPban()}, {label: '설정', el: $('setBtn'), act: showSettings},
               ...WORLDS.slice(0, WORLD_SLOTS).map((w, i) => { const d = getDiff(w.id); return {label: `${w.name} 난이도 LV${d}`, el: $('worldList').querySelectorAll('.dsel')[i], act: () => setDiff(w.id, d >= diffOpen(w.id) ? 1 : d + 1)}; })]};   // 0.123.0 · 0.125.0 · 난이도 0.134.0
   }
   if (scr === 'charSel') {                                      // 위 절반 = 캐릭터, 아래 절반 = 뒤로
@@ -1774,6 +1837,11 @@ function rmItems(scr) {
     const cards = [...$('subCards').children];
     return {up: pickSubs.map((id, i) => ({label: UPG[id].sub, img: `images/item_${id}.png?v=${VERSION}`, el: cards[i], act: () => newGame(pickWi, pickWid, id)})),
             down: [{label: '뒤로', el: $('subBack'), act: () => backToWpn()}]};
+  }
+  if (scr === 'shop') {                                          // 0.160.0: 위 = 지금 살 수 있는 것, 아래 = 뒤로
+    const ts = [...$('shopList').querySelectorAll('.shopIt')].filter(b => !b.disabled);
+    return {up: ts.map(b => ({label: b.querySelector('span').textContent, el: b, act: () => shopBuy(b.dataset.key)})),
+            down: [{label: '뒤로', el: $('shopBack'), act: () => showWorlds()}]};
   }
   if (scr === 'pban') {                                          // 0.125.0: 위 = 켜고 끌 것 (지금 켤 수 있는 것만), 아래 = 뒤로
     const ts = [...$('pbanList').querySelectorAll('.pbTog')].filter(b => !b.disabled);
@@ -1850,7 +1918,7 @@ function rmEnd() {
   if (it && !it.disabled) it.act();
   rmSuppress = performance.now();                               // 뗀 자리의 클릭은 버린다 (act 안의 버튼 클릭은 막지 않게 뒤에)
 }
-['title', 'worldSel', 'perm', 'pban', 'settings', 'resetAsk', 'charSel', 'wpnSel', 'subSel', 'levelup', 'over', 'clear', 'pause', 'info', 'foes', 'wbook', 'sbook', 'pbook'].forEach(id => $(id).addEventListener('pointerdown', e => {
+['title', 'worldSel', 'perm', 'pban', 'shop', 'settings', 'resetAsk', 'charSel', 'wpnSel', 'subSel', 'levelup', 'over', 'clear', 'pause', 'info', 'foes', 'wbook', 'sbook', 'pbook'].forEach(id => $(id).addEventListener('pointerdown', e => {
   if (rm.id !== null || (e.pointerType === 'mouse' && e.button !== 0)) return;
   rmStart(e.pointerId, e.clientX, e.clientY, id);
 }));
@@ -2050,7 +2118,7 @@ const enhOk = t => traitOwned(t) && G.tl[t] < TRAIT_MAX;
 const giveOk = t => !ownsSub('give_' + t) && G.weapons.some(w => giveable(WEAPONS[w.id], t));
 const subOk = u => u.give ? giveOk(u.give) : G.ups[u.id] < u.max;
 const subKind = u => u.give ? '<div class="sublbl">특성 부여</div>' : '<div class="sublbl">기능</div>';
-const chestPool = () => UPGRADES.filter(u => u.sub && subOk(u) && !G.banned.has(u.id)
+const chestPool = () => UPGRADES.filter(u => u.sub && subOk(u) && !G.banned.has(u.id) && (subOpen(u.id) || G.subs.some(x => x.id === u.id))   // 산 보조만 (0.160.0)
   && (G.subs.some(x => x.id === u.id) || subsUsed() < G.char.sSlots));
 // 빈 무기 슬롯이 있으면 해금된 새 무기도 상자에서 나온다 (0.69.0 — 그 전엔 레벨업에서)
 const newWeaponPool = () => G.weapons.length >= G.char.wSlots ? [] : unlockedW().filter(id => !G.weapons.some(w => w.id === id) && !G.banned.has('new_' + id))
@@ -2902,6 +2970,12 @@ const MOB_SHOT_MAX = 115;
 // 적 곧은 탄 (0.151.0): 색은 모두 빨강 — 내 탄(파랑)과 가르는 게 먼저. 꼬리는 pixelfx enemy-trail 이 지나온 길 그대로 그림 (물결 · 나선도 휜 꼬리로 다음 자리를 짐작)
 const ESHOT_COL = '#ff3b3b';
 let eshotId = 0;
+// 아군 탄 꼬리 (0.160.0): 내 총알 · 아군 곧은 탄도 pixelfx — 적 탄과 같은 효과의 soft(작은 머리 · 옅은 꼬리) 를 파랑으로. 적 탄이 가장 잘 보이게 한 단계 낮춤
+const ATRAIL_PAL = ['#06102a', '#0d1f5c', '#14409a', '#2470d8', '#4da6ff', '#8ac8ff', '#d0ecff', '#ffffff'];
+let pshotId = 0;
+const plainShot = b => !(b.curse || b.orbShot || b.boom || b.rail);   // 그림으로 그리는 탄 (인형 · 방패 · 부메랑 · 저격) 은 빼고
+const aTrail = (b, on) => { if (!window.PFX || window.SIM_ACTIVE) return false; if (!b.tid) b.tid = ++pshotId;
+  return !!window.PFX.loop('ps' + b.tid, 'atrail', on, b.x, b.y, {soft: true, r: 2, tail: 0.18, palette: ATRAIL_PAL}); };   // false: 자리가 꽉 참 → 캔버스로 그림
 const eTrail = (b, on, x = b.x, y = b.y) => window.PFX && !window.SIM_ACTIVE && window.PFX.loop('es' + b.id, 'etrail', on, x, y, b.lob ? {faint: true, tail: 0.45} : {r: Math.round(b.r)});   // 곡사는 옅은 꼬리만 (0.152.0 — 날아가는 동안 판정 없음, 피할 것으로 착각하지 않게)
 const lobAir = b => { const k = Math.min(1, b.t / b.T); return {x: b.x0 + (b.x - b.x0) * k, y: b.y0 + (b.y - b.y0) * k - 4 * 70 * k * (1 - k)}; };   // 곡사가 지금 하늘에 있는 자리   // 머리 반지름 = 맞는 판정 반지름
 function fireShot(x, y, a, spd, dmg, r, col, range, A) {
@@ -3364,7 +3438,8 @@ function tickEshots(dt) {
     if (b.dead) continue;
     if ((p.x - b.x) ** 2 + (p.y + HIT_CY - b.y) ** 2 < (b.r + HITBOX) ** 2 && p.inv <= 0) { hurtPlayer(b.dmg, b); if (!b.killer) b.dead = true; }   // 쓰러뜨린 탄은 그 자리에 남김 (0.120.0)
   }
-  for (const b of G.eshots) if (b.id && (b.dead || !b.lob) && !(b.mv && b.mv.k === 'spin')) eTrail(b, !b.dead);       // 꼬리: 살아 있으면 따라가고, 사라지면 꼬리만 사그라듦 (0.151.0). 나선 탄은 따로 (0.159.0 drawSpinShot)
+  for (const b of G.eshots) if (b.id && (b.dead || !b.lob) && !(b.mv && b.mv.k === 'spin')) eTrail(b, !b.dead);
+  for (const b of G.eshots) if (b.ally && !b.lob && !b.blast) b.pfx = aTrail(b, !b.dead);   // 아군 곧은 탄 (0.160.0)       // 꼬리: 살아 있으면 따라가고, 사라지면 꼬리만 사그라듦 (0.151.0). 나선 탄은 따로 (0.159.0 drawSpinShot)
   G.eshots = G.eshots.filter(b => !b.dead);
 }
 function drawEshots() {                                          // 떨어질 자리 (땅에): 붉은 원이 차오른다
@@ -3413,7 +3488,7 @@ function drawEshotsAir() {                                       // 날아가는
       continue;
     }
     if (b.mv && b.mv.k === 'spin' && !b.dead) { drawSpinShot(b); if (b.killer) killerRing(b.x, b.y, b.r * 2.2); continue; }
-    if (!(b.id && window.PFX && !window.SIM_ACTIVE)) {             // 적 곧은 탄은 pixelfx 가 머리 · 꼬리를 그림 (0.151.0). 아군 탄 · pixelfx 없을 때만 동그라미
+    if (!b.pfx && !(b.id && window.PFX && !window.SIM_ACTIVE)) {             // 적 곧은 탄은 pixelfx 가 머리 · 꼬리를 그림 (0.151.0). 아군 탄 · pixelfx 없을 때만 동그라미
       ctx.fillStyle = b.col; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     }
@@ -3497,9 +3572,11 @@ function hurtEnemy(e, dmg, stun = 0) {
       if (Math.random() < magDropP(G.magMiss || 0)) { G.mags.push({x: e.x, y: e.y, t: 0}); G.magMiss = 0; } else G.magMiss = (G.magMiss || 0) + 1;
     }
     if (e.elite != null || Math.random() < MEAT_P) G.meats.push({x: e.x, y: e.y, t: 0});   // 고기 (0.135.0): 엘리트 · 보스는 늘
-    if (e.wboss) { G.wboxes.push({w: e.wboss, x: e.x, y: e.y, t: 0}); setBanner('월드 보스 처치! 무기 상자', WBOX_COL); pfx('loot', e.x, e.y + 8); }   // 월드 보스 → 무기 상자 (0.147.0)
-    else if (e.elite != null && !e.boss) G.chests.push({x: e.x, y: e.y, g: e.elite, t: 0});   // 엘리트 → 상자 (보스는 따로 — 영구 성장템, 아직)
-    if (e.boss) G.chests.push({x: e.x, y: e.y, boss: true, t: 0});   // 보스 → 보스 상자 (영구 업그레이드, 0.123.0)
+    // 0.160.0: 무기 상자 · 보스 상자 없앰 → 코인 (상점). 엘리트 상자는 그대로
+    if (e.wboss) { dropCoins(e.x, e.y, COIN.wboss, true); setBanner('월드 보스 처치! 코인', '#ffd84a'); pfx('loot', e.x, e.y + 8); }
+    else if (e.elite != null && !e.boss) { G.chests.push({x: e.x, y: e.y, g: e.elite, t: 0}); dropCoins(e.x, e.y, COIN.elite); }
+    else if (!e.boss) { let n = 0; for (let k = 0; k < (e.n || 1); k++) if (Math.random() < COIN.mob) n++; if (n) dropCoins(e.x, e.y, n); }
+    if (e.boss) dropCoins(e.x, e.y, e.boss.final ? COIN.final : COIN.boss, true);
     if (e.boss && e.boss.final) G.finalDead = true;               // 최종 보스를 잡으면 클리어 (update 에서)
     else if (e.boss) setBanner(`${e.boss.nm} 처치!`, gradeCol(e.boss.grade));
   }
@@ -3711,6 +3788,32 @@ function drawMag(m) {                                            // 자석 (0.10
 const MAGNET = 90;                    // 보석을 끌어오기 시작하는 거리 (기본)
 const magnetR = s => MAGNET * s.magnetMul * (hasPen('heavy') ? 0.5 : 1);
 const GEM_SIZE = 0.7;                // 보석 그림 크기 배율 (0.125.4)
+// 코인 (0.160.0): 튀어 나와 땅에 멈추고 빙글 도는 pixelfx 코인 (pickups/coin-spin). 획득 범위에 들면 끌려와 주움 → 바로 저장 (죽어도 남음)
+//   보스 코인은 COIN_AUTO 초 뒤 저절로 끌려옴 — 최종 보스 코인을 다 주우면 클리어
+const COIN_AUTO = 1.2;
+let coinId = 0;
+function dropCoins(x, y, n, boss = false) {
+  for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, v = 30 + Math.random() * (n > 1 ? 110 : 20); G.coins.push({id: ++coinId, x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: 0, boss}); }
+}
+function tickCoins(dt, magnet) {
+  const p = G.p;
+  for (const c of G.coins) {
+    c.t += dt;
+    if (c.t < 0.4) { c.x += c.vx * dt; c.y += c.vy * dt; c.vx *= 0.92; c.vy *= 0.92; continue; }   // 튀어 나감
+    const dx = p.x - c.x, dy = p.y - c.y, d = Math.hypot(dx, dy) || 1;
+    if (d < magnet || (c.boss && c.t > COIN_AUTO)) c.pull = true;
+    if (c.pull) { c.pt = (c.pt || 0) + dt; const sp = (GEM_PULL + MAG_ACC * c.pt) * dt; c.x += dx / d * Math.min(sp, d); c.y += dy / d * Math.min(sp, d); }
+    if (d < p.r + 8) { c.dead = true; if (!window.SIM_ACTIVE) addCoin(1); sfx('gem'); }   // 밸런스 시뮬은 저장 안 함
+  }
+  for (const c of G.coins) c.pfx = !!(window.PFX && !window.SIM_ACTIVE && window.PFX.loop('coin' + c.id, 'coin', !c.dead, c.x, c.y));   // 꽉 차면 false → 캔버스로
+  G.coins = G.coins.filter(c => !c.dead);
+}
+function drawCoin(c) {                                           // pixelfx 가 없거나 꽉 찼을 때만
+  const y = c.y - 12, k = Math.abs(Math.cos(G.t * 4 + c.id));
+  ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.beginPath(); ctx.ellipse(c.x, c.y, 5, 2, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#c48412'; ctx.beginPath(); ctx.ellipse(c.x, y, 6 * k + 1.5, 6, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#ffe066'; ctx.beginPath(); ctx.ellipse(c.x, y, 4 * k + 1, 4, 0, 0, Math.PI * 2); ctx.fill();
+}
 const GEM_PULL = 420, MAG_PULL0 = 840, MAG_ACC = 1600;   // 보석 끌림 빠르기 (px/초) · 자석으로 끌릴 때 처음 · 가속 (px/초², 0.119.0)
 const GEM_G = 900;                    // 보석 중력 (px/초²)
 function dropGems(x, y, v, n) {
@@ -4023,7 +4126,7 @@ function mergeMobs(grid, CELL) {
 function update(dt) {
   const p = G.p, s = G.s;
   G.t += dt;
-  if (G.finalDead && !G.bossQ && !G.chests.some(c => c.boss)) { worldClear(); return; }   // 0.123.0: 최종 보스 상자를 열어 고른 뒤 클리어                     // 최종 보스를 잡아야 클리어 (시간이 다 돼도 보스가 나올 뿐)
+  if (G.finalDead && !G.bossQ && !G.chests.some(c => c.boss) && !G.coins.some(c => c.boss)) { worldClear(); return; }   // 0.160.0: 최종 보스 코인을 다 주운 뒤   // 0.123.0: 최종 보스 상자를 열어 고른 뒤 클리어                     // 최종 보스를 잡아야 클리어 (시간이 다 돼도 보스가 나올 뿐)
   timelineTick();
   if (G.banner && (G.banner.t -= dt) <= 0) G.banner = null;
   if (G.pstat && (G.pstat.t -= dt) <= 0) G.pstat = null;         // 머리 위 상태 글 (0.135.2)
@@ -4301,6 +4404,7 @@ function update(dt) {
   }
   for (const g of G.gems) if (g.pop > 0) g.pop -= dt;
   mergeGems();                                                   // 보석 합치기 (0.159.0)
+  tickCoins(dt, magnet);                                         // 코인 (0.160.0)
   // 상자: 닿으면 연다 (레벨업 창이 떠 있으면 줄 세워 두었다가 닫힐 때)
   for (const c of G.chests) {
     c.t += dt;
@@ -4323,6 +4427,7 @@ function update(dt) {
 
 
   G.enemies = G.enemies.filter(e => !e.dead);
+  for (const b of G.bullets) if (plainShot(b)) b.pfx = aTrail(b, !b.dead);   // 아군 탄 꼬리 (0.160.0) — 사라진 탄은 꼬리만 사그라듦
   G.bullets = G.bullets.filter(b => !b.dead);
   G.gems = G.gems.filter(g => !g.dead);
   G.fx = G.fx.filter(f => (f.t -= dt) > 0);
@@ -4543,7 +4648,7 @@ function draw() {
   // 0.137.2: 바닥 것(보석 · 자석 · 고기 · 떨군 무기)도 y 순서에 넣음. y 는 뒤집지 않고, 같은 높이(1px 안)면 주인공 → 적 · 아군 · 벽 · 반려견 → 바닥 것 순으로 위
   const RK = {g: 0, e: 1, a: 1, w: 1, d: 1, p: 2};
   const gnd = [...G.gems.filter(g => view(g.x, g.y, 12)).map(o => ['gem', o, o.y]), ...G.mags.filter(m => view(m.x, m.y, 20)).map(o => ['mag', o, o.y]),
-    ...G.meats.filter(m => !m.carry && view(m.x, m.y, 20)).map(o => ['meat', o, o.y]), ...G.wdrops.map(o => ['wd', o, o.y])];
+    ...G.meats.filter(m => !m.carry && view(m.x, m.y, 20)).map(o => ['meat', o, o.y]), ...G.wdrops.map(o => ['wd', o, o.y]), ...G.coins.filter(c => !c.pfx && view(c.x, c.y, 20)).map(o => ['coin', o, o.y])];
   const bodies = [...es.map(o => ['e', o, o.y]), ...allyVis.map(o => ['a', o, o.y]), ['p', p, p.y], ...wallVis.map(q => ['w', q, q.y + WALL_C / 2 - 6]),
     ...(G.dog ? [['d', G.dog, G.dog.y]] : []), ...gnd]
     .sort((q, r) => (Math.round(q[2]) - Math.round(r[2])) || ((RK[q[0]] ?? 0) - (RK[r[0]] ?? 0)));   // 벽 = 칸 아랫변 (0.131.0)
@@ -4554,6 +4659,7 @@ function draw() {
     if (kind === 'mag') { drawMag(o); continue; }
     if (kind === 'meat') { drawMeat(o); continue; }
     if (kind === 'wd') { drawWdrop(o); continue; }
+    if (kind === 'coin') { drawCoin(o); continue; }
     if (kind === 'd') { drawDog(o); continue; }
     if (kind === 'e') { const e = o;
     const T = ENEMY_TYPES[e.type] || {faceLeft: FACE[e.type], color: '#a44'}, eh = e.r * 3.4;   // 보스 그림은 적 표에 없음
@@ -4695,8 +4801,9 @@ function draw() {
 
   // 투사체
   // 총알: 날아가는 쪽으로 짧은 꼬리. 색 (0.89.0): 플레이어가 쏜 것은 파랑 · 청록 계열, 적이 쏜 것은 붉은 계열
-  ctx.lineCap = 'round';
+  ctx.lineCap = 'round'; ctx.globalAlpha = 0.7;                // 0.160.0: 내 탄은 한 단계 옅게 — 적 탄이 가장 잘 보이게
   for (const b of G.bullets) {
+    if (b.pfx) continue;                                          // pixelfx 가 그림 (0.160.0)
     if (b.curse) {                                                // 날아가는 저주인형 (0.114.0): 인형 그림이 돌며 날아감 + 보라 빛
       const img = WEAPON_IMG.doll, sz = 18; b.rot += 0.25;
       ctx.save(); ctx.shadowColor = '#b48cff'; ctx.shadowBlur = 10; ctx.translate(b.x, b.y); ctx.rotate(b.rot);
@@ -4726,6 +4833,7 @@ function draw() {
     ctx.strokeStyle = '#c8f4ff'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(b.x - tx * 0.6, b.y - ty * 0.6); ctx.lineTo(b.x, b.y); ctx.stroke();
   }
+  ctx.globalAlpha = 1;
 
   // 굴곡 레이저: 그려진 만큼의 꺾은선 (updateLaser 가 계산). 청록 빛 3겹 · 닿은 적 빛 점 · 뻗는 끝 빛
   for (const [w, m] of poses) {
@@ -5030,7 +5138,7 @@ function hud() {
   $('banner').hidden = !G.banner;
   if (G.banner) { $('banner').textContent = G.banner.txt; $('banner').style.setProperty('--gc', G.banner.col); $('banner').style.opacity = Math.min(1, G.banner.t); }
   $('time').textContent = G.t >= G.world.dur && !G.finalDead ? `${fmt(G.world.dur)} 보스!` : `${fmt(G.t)} / ${fmt(G.world.dur)}`;
-  $('kills').textContent = G.kills;
+  $('kills').textContent = G.kills; $('coinHud').textContent = getCoin();
   const s = G.s;
   // 0.121.0: 아래 정보칸(슬롯 줄 · 체력 · 방어 · 무기 수치) 없앰
   // 장착 칸 (0.138.0): 바뀔 때만 다시 그림. 무기(떨군 것은 회색) · 보조 · 패널티 · 빈 칸

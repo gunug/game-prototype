@@ -30,7 +30,9 @@ import * as collectBurst from "./src/fx/pickups/collect-burst.js";
 import * as sunburst from "./src/fx/holy/sunburst.js";
 import * as firework from "./src/fx/explosions/firework-burst.js";
 // 적 탄 꼬리 (0.151.0 — 이 게임에서 새로 쓴 이펙트)
-import * as enemyTrail from "./src/fx/projectiles/enemy-trail.js";
+import * as enemyTrail from "./src/fx/projectiles/enemy-trail.js?v=0.160.0";
+// 코인 (0.160.0 — pickups/coin-spin, 보스 · 몹이 떨굼)
+import * as coinSpin from "./src/fx/pickups/coin-spin.js";
 // 카메라 플래시 (0.152.0 — 이 게임에서 새로 쓴 이펙트)
 import * as cameraFlash from "./src/fx/impacts/camera-flash.js";
 
@@ -45,7 +47,9 @@ const KIND = {
   // 상자 열림 (0.150.0) — 화면(UI) 층
   cburst: [collectBurst, 0, 2], sun: [sunburst, 0, 1], firework: [firework, 0, 2],
   etrail: [enemyTrail, 0, 400],
-  cflash: [cameraFlash, 0.2, 3],   // 적 곧은 탄 하나에 하나 (PFX.loop)
+  atrail: [enemyTrail, 0, 250],   // 아군 탄 꼬리 (0.160.0) — 같은 효과의 soft · 파랑. 넘치면 loop 가 false → 게임이 캔버스로 그림
+  cflash: [cameraFlash, 0.2, 3],
+  coin: [coinSpin, 0, 60],   // 땅에 떨어진 코인 하나에 하나 (PFX.loop) — 넘치면 캔버스로   // 적 곧은 탄 하나에 하나 (PFX.loop)
 };
 // 층 (0.150.0): world = 월드 좌표 · 1배 / uiBack · ui = 화면 좌표 · Z배 크게 (상자 열림 연출 — 뒤: 햇살 · 불꽃놀이, 앞: 반짝 터짐)
 //   spawn · loop 의 옵션 layer 로 고름 (없으면 world). 화면 층은 x, y 를 화면 px 로 받는다
@@ -82,9 +86,10 @@ window.PFX = {
     let f = ly.LOOPS[key];
     if (f && (f.done() || !ly.FX.includes(f))) { f = null; delete ly.LOOPS[key]; }
     if (!on) { if (f) { f.options.dead = true; f.stop(); delete ly.LOOPS[key]; } return; }   // dead: 머리는 바로 지우고 꼬리만 사그라듦 (0.151.0)
-    if (!f) { if (!KIND[k]) return; f = mk(k, ly, x, y, o); ly.FX.push(f); ly.LOOPS[key] = f; }
+    if (!f) { const K = KIND[k]; if (!K || ly.FX.filter(g => g.k === k).length >= K[2]) return false; f = mk(k, ly, x, y, o); ly.FX.push(f); ly.LOOPS[key] = f; }
     const { layer, ...rest } = o;
     f.options.x = Math.round(x / ly.z); f.options.y = Math.round(y / ly.z); Object.assign(f.options, rest);
+    return true;
   },
   clear(ui) { for (const ly of ui ? [L.uiBack, L.ui] : [L.world]) { ly.FX.length = 0; for (const k in ly.LOOPS) delete ly.LOOPS[k]; } },
   count(ui) { return ui ? L.uiBack.FX.length + L.ui.FX.length : L.world.FX.length; },
