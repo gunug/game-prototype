@@ -259,14 +259,24 @@ if (window.top === window && innerWidth >= 600 && matchMedia('(pointer: fine)').
   #slotHud i.e{background-color:rgba(20,22,30,.35);border-style:dashed;border-color:rgba(255,255,255,.25)}
   #slotHud i.drop{filter:grayscale(1);opacity:.45}
   /* 타이틀 화면 (0.153.0): 처음 열면 이것부터 — 시작을 누르면 월드 선택. 위 정보칸까지 덮는다 */
-  #title{z-index:11;background:#0c0e13 url(images/world_1.png) center/cover no-repeat;justify-content:flex-end;padding-bottom:18vh;gap:14px}
-  #title::before{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(12,14,19,.25) 0%,rgba(12,14,19,.55) 45%,rgba(12,14,19,.95) 100%);pointer-events:none}
+  /* 0.159.0: 배경 = CCTV 로 멀리서 내려다본 디스토피아 도시 (tools/make_title.py --what bg) · 제목 = 글자 디자인 그림 (--what logo). 화면 위에 CCTV 틀 (모서리 · REC · 시각 · 줄무늬) */
+  #title{z-index:11;background:#0c0e13 url(images/title_bg.png) center/cover no-repeat;justify-content:space-between;padding:9vh 0 11vh;gap:10px}
+  #title::before{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(12,14,19,.35) 0%,rgba(12,14,19,0) 30%,rgba(12,14,19,0) 60%,rgba(12,14,19,.85) 100%),repeating-linear-gradient(0deg,rgba(0,0,0,.18) 0 1px,transparent 1px 3px);pointer-events:none}
   #title>*{position:relative}
+  #title .ttop{display:flex;flex-direction:column;align-items:center;gap:8px}
+  #title .tbot{display:flex;flex-direction:column;align-items:center;gap:10px}
+  #titleLogo{width:86vw;max-width:420px;filter:drop-shadow(0 6px 14px rgba(0,0,0,.85))}
   #title h1{margin:0;font-size:54px;font-weight:900;letter-spacing:.12em;color:#fff;text-shadow:0 3px 0 #39f,0 6px 18px rgba(0,0,0,.8)}
+  #title h1[hidden]{display:none}
+  #title>.cctv{position:absolute;inset:14px;pointer-events:none;font:600 11px/1 ui-monospace,Consolas,monospace;color:rgba(235,240,235,.85);letter-spacing:.08em;text-shadow:0 1px 2px #000}
+  .cctv i{position:absolute;width:22px;height:22px;border:2px solid rgba(235,240,235,.7)}
+  .cctv i:nth-child(1){left:0;top:0;border-right:0;border-bottom:0}.cctv i:nth-child(2){right:0;top:0;border-left:0;border-bottom:0}
+  .cctv i:nth-child(3){left:0;bottom:0;border-right:0;border-top:0}.cctv i:nth-child(4){right:0;bottom:0;border-left:0;border-top:0}
+  .cctv .rec{position:absolute;left:30px;top:6px}.cctv .rec b{color:#f33;animation:recBlink 1s steps(2) infinite}
+  .cctv .cam{position:absolute;right:30px;top:6px}.cctv .ts{position:absolute;left:30px;bottom:6px}
+  @keyframes recBlink{50%{opacity:0}}
   #title .tsub{font-size:13px;color:#cdd;letter-spacing:.3em;text-shadow:0 1px 3px #000}
-  #title .tchars{display:flex;gap:6px;margin:6px 0}
-  #title .tchars img{width:58px;height:78px;object-fit:cover;object-position:top;border-radius:10px;border:2px solid #39f;background:#232634;box-shadow:0 2px 8px rgba(0,0,0,.6)}
-  #titleStart{font-size:20px;font-weight:800;padding:14px 56px;border-radius:12px;animation:tpulse 1.6s ease-in-out infinite}
+    #titleStart{font-size:20px;font-weight:800;padding:14px 56px;border-radius:12px;animation:tpulse 1.6s ease-in-out infinite}
   @keyframes tpulse{0%,100%{box-shadow:0 0 0 0 rgba(51,153,255,.6)}50%{box-shadow:0 0 0 10px rgba(51,153,255,0)}}
   #ver{position:fixed;right:8px;bottom:6px;z-index:2147483647;font-size:11px;color:rgba(255,255,255,.55);pointer-events:none;font-variant-numeric:tabular-nums}
 </style>
@@ -287,11 +297,16 @@ if (window.top === window && innerWidth >= 600 && matchMedia('(pointer: fine)').
 <div id="slotHud" hidden></div>
 
 <div class="overlay" id="title">
-  <h1>서바이버</h1>
-  <div class="tsub">버티고 · 쏘고 · 살아남기</div>
-  <div class="tchars" id="titleChars"></div>
-  <div class="btns"><button id="titleStart">시작</button></div>
-  <div class="hint" id="titleHint">누르거나 Enter</div>
+  <div class="cctv"><i></i><i></i><i></i><i></i><span class="rec"><b>●</b> REC</span><span class="cam">CAM 03</span><span class="ts" id="titleTs"></span></div>
+  <div class="ttop">
+    <img id="titleLogo" src="images/title_logo.png" alt="서바이버" onerror="this.remove(); document.querySelector('#title h1').hidden = false">
+    <h1 hidden>서바이버</h1>
+    <div class="tsub">버티고 · 쏘고 · 살아남기</div>
+  </div>
+  <div class="tbot">
+    <div class="btns"><button id="titleStart">시작</button></div>
+    <div class="hint" id="titleHint">누르거나 Enter</div>
+  </div>
 </div>
 <div class="overlay" id="worldSel" hidden>
   <h2>서바이버</h2>
@@ -397,7 +412,7 @@ if (window.top === window && innerWidth >= 600 && matchMedia('(pointer: fine)').
 <script>
 'use strict';
 // 버전 — 업데이트마다 올린다. 기능 추가 = 가운데(0.x.0), 수정 · 작은 변경 = 끝(0.0.x). 기록은 docs/기능.md 의 '# 버전'
-const VERSION = '0.158.0';
+const VERSION = '0.159.0';
 const REGEN_T = 2;                    // 체력 재생 주기(초) — 초당 양 × 2 를 2초마다 (0.83.0)
 document.getElementById('ver').textContent = 'v' + VERSION;
 // ───── 소리 (0.148.0) ─────
@@ -1295,6 +1310,7 @@ function worldClear() {
   G.mode = 'clear'; joy.id = null;
   $('clearTitle').textContent = `${G.world.name} 클리어!`;
   $('clearResult').innerHTML = saveRec();
+  if (getDiff(G.world.id) === G.dl && G.dl < DIFF_MAX) { const o = diffMap(); o[G.world.id] = Math.min(diffOpen(G.world.id), G.dl + 1); localStorage.setItem('survivor.diff', JSON.stringify(o)); }   // 0.159.0: 이 LV 를 깼으면 다음엔 한 단계 위로 저절로 (월드 선택 창에 바로 보임)
   const next = WORLDS[G.wi + 1];
   $('clearNext').disabled = !next;
   $('clearNext').textContent = next ? '다음 월드 (N)' : '다음 월드 (준비 중)';
@@ -1639,9 +1655,20 @@ function navCur() {
   nav.cs[nav.r] = Math.max(0, Math.min(row.length - 1, nav.cs[nav.r] || 0));
   return row[nav.cs[nav.r]];
 }
+// 격자 창 (0.159.0 — 영구 봉인): 위아래도 화면 자리로 — 바로 위 · 아래 줄에서 가로로 가장 가까운 칸
+const NAV_GRID = new Set(['pban']);
+function navGrid(dir, rows) {
+  const cur = navCur(); if (!cur) return false;
+  const c = cur.getBoundingClientRect(), cx = c.left + c.width / 2, cy = c.top + c.height / 2, s = dir === 'D' ? 1 : -1;
+  const cand = rows.flatMap((row, r) => row.map((el, i) => { const b = el.getBoundingClientRect(); return {r, i, dx: Math.abs(b.left + b.width / 2 - cx), dy: (b.top + b.height / 2 - cy) * s}; })).filter(q => q.dy > 4);
+  if (!cand.length) return false;
+  const near = Math.min(...cand.map(q => q.dy)), best = cand.filter(q => q.dy <= near + 8).sort((a, b) => a.dx - b.dx)[0];
+  nav.r = best.r; nav.cs[best.r] = best.i; return true;
+}
 function navStep(dir) {
   if (!navSync()) return;
   const rows = navRows();
+  if ((dir === 'U' || dir === 'D') && NAV_GRID.has(nav.scr)) { if (navGrid(dir, rows)) navPaint(); return; }
   if (dir === 'U' || dir === 'D') {
     for (let r = nav.r + (dir === 'D' ? 1 : -1); r >= 0 && r < rows.length; r += dir === 'D' ? 1 : -1)
       if (rows[r].length) { nav.r = r; break; }
@@ -3337,7 +3364,7 @@ function tickEshots(dt) {
     if (b.dead) continue;
     if ((p.x - b.x) ** 2 + (p.y + HIT_CY - b.y) ** 2 < (b.r + HITBOX) ** 2 && p.inv <= 0) { hurtPlayer(b.dmg, b); if (!b.killer) b.dead = true; }   // 쓰러뜨린 탄은 그 자리에 남김 (0.120.0)
   }
-  for (const b of G.eshots) if (b.id && (b.dead || !b.lob)) eTrail(b, !b.dead);       // 꼬리: 살아 있으면 따라가고, 사라지면 꼬리만 사그라듦 (0.151.0)
+  for (const b of G.eshots) if (b.id && (b.dead || !b.lob) && !(b.mv && b.mv.k === 'spin')) eTrail(b, !b.dead);       // 꼬리: 살아 있으면 따라가고, 사라지면 꼬리만 사그라듦 (0.151.0). 나선 탄은 따로 (0.159.0 drawSpinShot)
   G.eshots = G.eshots.filter(b => !b.dead);
 }
 function drawEshots() {                                          // 떨어질 자리 (땅에): 붉은 원이 차오른다
@@ -3357,6 +3384,21 @@ function killerRing(x, y, r) {
   ctx.strokeStyle = `rgba(255,50,40,${0.5 + 0.5 * k})`; ctx.lineWidth = 2;
   ctx.beginPath(); ctx.arc(x, y, r * (1 + 0.15 * k), 0, Math.PI * 2); ctx.stroke();
 }
+// 나선 탄 (0.159.0): 꼬리를 땅이 아닌 '함께 나아가는 중심' 둘레 원호로 — 땅 기준 꼬리는 큰 호 · 작은 고리가 번갈아 보였다 (트로코이드)
+function drawSpinShot(b) {
+  const R = b.mv.amp, a0 = Math.atan2(b.y - b.by, b.x - b.bx), N = 10, L = 2.2;   // 돌아가는 쪽 반대로 L rad 만큼 꼬리
+  ctx.save(); ctx.lineCap = 'round';
+  ctx.strokeStyle = 'rgba(255,60,50,.12)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(b.bx, b.by, R, 0, Math.PI * 2); ctx.stroke();   // 옅은 바퀴
+  for (let i = 0; i < N; i++) {
+    const t1 = a0 + L * i / N, t2 = a0 + L * (i + 1) / N, k = 1 - i / N;
+    ctx.strokeStyle = `rgba(255,${70 + 80 * k | 0},50,${0.75 * k})`; ctx.lineWidth = b.r * 1.6 * k + 1;
+    ctx.beginPath(); ctx.arc(b.bx, b.by, R, t1, t2); ctx.stroke();
+  }
+  ctx.restore();
+  ctx.fillStyle = ESHOT_COL; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = 'rgba(255,230,200,.9)'; ctx.beginPath(); ctx.arc(b.x - b.r * 0.3, b.y - b.r * 0.3, b.r * 0.35, 0, Math.PI * 2); ctx.fill();
+}
 function drawEshotsAir() {                                       // 날아가는 것 (몹 위에)
   for (const b of G.eshots) {
     if (b.blast) continue;
@@ -3370,6 +3412,7 @@ function drawEshotsAir() {                                       // 날아가는
       ctx.restore();
       continue;
     }
+    if (b.mv && b.mv.k === 'spin' && !b.dead) { drawSpinShot(b); if (b.killer) killerRing(b.x, b.y, b.r * 2.2); continue; }
     if (!(b.id && window.PFX && !window.SIM_ACTIVE)) {             // 적 곧은 탄은 pixelfx 가 머리 · 꼬리를 그림 (0.151.0). 아군 탄 · pixelfx 없을 때만 동그라미
       ctx.fillStyle = b.col; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
@@ -3628,10 +3671,33 @@ function drawDog(g) {                                            // 반려견 (�
   ctx.restore();
   if (g.carry && MEAT_IMG.complete && MEAT_IMG.naturalWidth) ctx.drawImage(MEAT_IMG, g.carry.x - 7, g.carry.y - 7, 14, 14);
 }
+// 보석 합치기 (0.159.0): 땅에 멈춘 같은 단계 보석 둘이 닿으면 하나로 — 경험치는 합. 단계는 글 없이 색으로만
+//   1단 = 예전 색 (경험치 1 파랑 · 그 위 노랑) · 2단 초록 · 3단 보라 · 4단 흰색 · 5단 분홍 · 그 위는 색이 돌아감. 끝 없음
+const GEM_MERGE = {pad: 2}, GEM_COLS = [null, null, '#5f7', '#b6f', '#fff', '#f8c'];
+const gemCol = g => (g.glv || 1) === 1 ? (g.v > 1 ? '#fc4' : '#4cf') : GEM_COLS[g.glv] || `hsl(${g.glv * 67 % 360},90%,65%)`;
+const gemR = g => (g.v > 1 ? 7 : 5) * GEM_SIZE;
+function mergeGems() {
+  const C = 16, grid = new Map(), ok = g => !g.dead && !g.air && !g.pull;
+  for (const g of G.gems) if (ok(g)) { const k = ((g.x / C) | 0) + ',' + ((g.y / C) | 0); (grid.get(k) || grid.set(k, []).get(k)).push(g); }
+  for (const g of G.gems) {
+    if (!ok(g)) continue;
+    const cx = (g.x / C) | 0, cy = (g.y / C) | 0;
+    for (let ox = -1; ox <= 1 && ok(g); ox++) for (let oy = -1; oy <= 1 && ok(g); oy++) {
+      const b = grid.get((cx + ox) + ',' + (cy + oy)); if (!b) continue;
+      for (const o of b) {
+        if (o === g || !ok(o) || (o.glv || 1) !== (g.glv || 1)) continue;
+        const R = gemR(g) + gemR(o) + GEM_MERGE.pad;
+        if ((g.x - o.x) ** 2 + (g.y - o.y) ** 2 > R * R) continue;
+        g.x = (g.x + o.x) / 2; g.y = (g.y + o.y) / 2; g.v += o.v; g.glv = (g.glv || 1) + 1; g.pop = 0.25;
+        o.dead = true; break;
+      }
+    }
+  }
+}
 function drawGem(g) {
-  const r = (g.v > 1 ? 7 : 5) * GEM_SIZE, z = g.z || 0;   // 0.125.4: 그림 크기 ×0.7 (줍는 거리는 그대로)
+  const r = gemR(g) * (1 + (g.pop > 0 ? g.pop * 1.6 : 0)), z = g.z || 0;   // 0.125.4: 그림 크기 ×0.7 (줍는 거리는 그대로) · 합쳐진 순간 살짝 부풂 (0.159.0)
   if (z > 0) { ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(g.x, g.y + 2, r * 0.8, r * 0.3, 0, 0, Math.PI * 2); ctx.fill(); }   // 그림자
-  ctx.fillStyle = g.v > 1 ? '#fc4' : '#4cf';
+  ctx.fillStyle = gemCol(g);
   ctx.save(); ctx.translate(0, -z);
   ctx.beginPath(); ctx.moveTo(g.x, g.y - r); ctx.lineTo(g.x + r * 0.7, g.y); ctx.lineTo(g.x, g.y + r); ctx.lineTo(g.x - r * 0.7, g.y); ctx.fill(); ctx.restore();
 }
@@ -4233,6 +4299,8 @@ function update(dt) {
     if (g.pull) { const sp = (g.mag != null ? MAG_PULL0 + MAG_ACC * g.mag : GEM_PULL) * dt; g.x += dx / d * Math.min(sp, d); g.y += dy / d * Math.min(sp, d); }
     if (d < p.r + 6) { g.dead = true; sfx('gem'); gainXp(g.v * G.s.xpMul * (ownsSub('xp2') ? 2 : 1)); }   // 경험치 증가 배율 · 연구 일지 ×2 (0.112.0)
   }
+  for (const g of G.gems) if (g.pop > 0) g.pop -= dt;
+  mergeGems();                                                   // 보석 합치기 (0.159.0)
   // 상자: 닿으면 연다 (레벨업 창이 떠 있으면 줄 세워 두었다가 닫힐 때)
   for (const c of G.chests) {
     c.t += dt;
@@ -4999,7 +5067,9 @@ function loop(now) {
   requestAnimationFrame(loop);
 }
 // 타이틀 화면 (0.153.0): 시작 → 월드 선택. 고를 수 있는 캐릭터 얼굴을 늘어놓는다
-$('titleChars').innerHTML = pickChars.slice(0, 4).map(i => `<img src="images/portrait_${CHARACTERS[i].sprite}.png?v=${VERSION}" alt="" onerror="this.remove()">`).join('');
+// 0.159.0: 캐릭터 얼굴 줄은 뺌 — CCTV 시각이 흐름
+const titleTs = () => { if ($('title').hidden) return; const d = new Date(), z = n => String(n).padStart(2, '0'); $('titleTs').textContent = `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}:${z(d.getSeconds())}`; };
+titleTs(); setInterval(titleTs, 1000);
 $('titleStart').onclick = () => { audioInit(); $('title').hidden = true; showWorlds(); };
 requestAnimationFrame(loop);
 window.__G = () => G;   // 디버그
