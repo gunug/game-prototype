@@ -397,7 +397,7 @@ if (window.top === window && innerWidth >= 600 && matchMedia('(pointer: fine)').
 <script>
 'use strict';
 // 버전 — 업데이트마다 올린다. 기능 추가 = 가운데(0.x.0), 수정 · 작은 변경 = 끝(0.0.x). 기록은 docs/기능.md 의 '# 버전'
-const VERSION = '0.157.0';
+const VERSION = '0.157.1';
 const REGEN_T = 2;                    // 체력 재생 주기(초) — 초당 양 × 2 를 2초마다 (0.83.0)
 document.getElementById('ver').textContent = 'v' + VERSION;
 // ───── 소리 (0.148.0) ─────
@@ -4322,7 +4322,7 @@ function drawSprite(name, x, y, h, flip, fallback, bob, byArea, white) {
   const asp = img.width / img.height;
   const hh = byArea ? h * Math.sqrt(SPRITE_AREA / asp) : h, w = hh * asp;
   ctx.save(); ctx.translate(x, foot - b.lift);
-  if (b.tilt) ctx.rotate(b.tilt);
+  // 기울이기는 끔 (0.157.0 몹 · 0.157.1 주인공 · 아군 — 돌린 그림 그리기가 무거움). BOB 표의 tilt 값은 안 씀
   ctx.scale((flip ? -1 : 1) / Math.sqrt(b.sy), b.sy);          // 납작해지면 옆으로 퍼짐
   ctx.drawImage(img, -w / 2, -hh, w, hh);
   if (white > 0) {                                               // 번쩍임: 하얀 판을 덮는다
@@ -4490,7 +4490,6 @@ function draw() {
     if (kind === 'e') { const e = o;
     const T = ENEMY_TYPES[e.type] || {faceLeft: FACE[e.type], color: '#a44'}, eh = e.r * 3.4;   // 보스 그림은 적 표에 없음
     const bob = bobOf(e.type, G.t * Math.PI * 2 * BOB[e.type].hz + e.ph, 1, eh), sh = 1 - bob.lift / eh * 2;
-    bob.tilt = 0;                                                 // 몹 기울이기 끔 (0.157.0) — 돌린 그림 그리기가 무거움 (몹 160마리에 약 5ms). 튐 · 찌그러짐은 그대로
     const ak = e.air ? Math.sin(Math.PI * (e.airK || 0)) : 0, lift = ak * e.r * 2.6, ey = e.y - lift;   // 도약: 떠오름 (0.130.0)
     if (e.air) { ctx.fillStyle = `rgba(0,0,0,${0.5 * ak})`; ctx.beginPath(); ctx.ellipse(e.x, e.y + e.r * 0.8, e.r * (1.3 - 0.4 * ak), e.r * 0.45 * (1.3 - 0.4 * ak), 0, 0, Math.PI * 2); ctx.fill(); }   // 뜰 때 생겨 착지 때 사라지는 그림자
     else { ctx.fillStyle = 'rgba(0,0,0,.3)';
