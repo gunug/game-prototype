@@ -13,7 +13,7 @@ import * as portal from "./src/fx/spawn/spawn-portal.js";
 // 무기마다 (0.149.1)
 import * as bulletImp from "./src/fx/impacts/bullet-impact.js";
 import * as ricochet from "./src/fx/impacts/ricochet.js";
-import * as shieldBlock from "./src/fx/impacts/shield-block.js";
+import * as shieldSpark from "./src/fx/impacts/shield-spark.js";   // 0.155.0: shield-block 의 1/4 타원 돔을 뺀 반짝임만
 import * as heavyLanding from "./src/fx/impacts/heavy-landing.js";
 import * as impactFrame from "./src/fx/impacts/impact-frame.js";
 import * as muzzlePistol from "./src/fx/projectiles/muzzle-pistol.js";
@@ -40,7 +40,7 @@ const KIND = {
   pow: [pow, 0.08, 3], boss: [pow, 0, 4], heart: [heart, 0.2, 3], loot: [loot, 0.5, 3, 2.4], portal: [portal, 0.5, 3],   // 보스 죽음도 POW (big-explosion 은 한 프레임 9ms 라 뺌)
   // 무기마다 (0.149.1)
   mpist: [muzzlePistol, 0.12, 3], mshot: [muzzleShotgun, 0.3, 2], bimp: [bulletImp, 0.07, 6], rico: [ricochet, 0.08, 6], zap: [zapHit, 0.12, 4],
-  spin: [spinSlash, 0.25, 2], block: [shieldBlock, 0.15, 3], land: [heavyLanding, 0.2, 2], frame: [impactFrame, 0.3, 2], mana: [manaBurst, 0.3, 2],
+  spin: [spinSlash, 0.25, 2], block: [shieldSpark, 0.1, 4], land: [heavyLanding, 0.2, 2], frame: [impactFrame, 0.3, 2], mana: [manaBurst, 0.3, 2],
   implode: [implosion, 0.3, 2], plasma: [plasmaExp, 0.25, 2], acid: [acidSplash, 0.2, 4], flame: [flamethrower, 0, 3],
   // 상자 열림 (0.150.0) — 화면(UI) 층
   cburst: [collectBurst, 0, 2], sun: [sunburst, 0, 1], firework: [firework, 0, 2],

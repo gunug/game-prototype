@@ -393,11 +393,11 @@ if (window.top === window && innerWidth >= 600 && matchMedia('(pointer: fine)').
   <div class="btns"><button class="sub" id="infoClose" data-neg>닫기</button></div>
 </div>
 
-<script type="module" src="vendor/pixelfx/bridge.js?v=0.152.0"></script>   <!-- 픽셀 이펙트 (0.149.0, patch-gg/pixelfx MIT) · ?v= 는 bridge.js 를 고칠 때 올림 (캐시) -->
+<script type="module" src="vendor/pixelfx/bridge.js?v=0.155.0"></script>   <!-- 픽셀 이펙트 (0.149.0, patch-gg/pixelfx MIT) · ?v= 는 bridge.js 를 고칠 때 올림 (캐시) -->
 <script>
 'use strict';
 // 버전 — 업데이트마다 올린다. 기능 추가 = 가운데(0.x.0), 수정 · 작은 변경 = 끝(0.0.x). 기록은 docs/기능.md 의 '# 버전'
-const VERSION = '0.154.1';
+const VERSION = '0.155.0';
 const REGEN_T = 2;                    // 체력 재생 주기(초) — 초당 양 × 2 를 2초마다 (0.83.0)
 document.getElementById('ver').textContent = 'v' + VERSION;
 // ───── 소리 (0.148.0) ─────
@@ -2804,7 +2804,7 @@ function updateOrbit(w, st, dt) {
     }
     if (!hit) for (const e of G.enemies) {
       if (e.dead || (e.x - o.x) ** 2 + (e.y - o.y) ** 2 >= (e.r + W.rad) ** 2) continue;
-      hurtEnemy(e, st.dmg, st.stun); he = e; pfx('block', o.x, o.y + 10, {flip: e.x < o.x});   // 방패 부딪힘 (0.149.1)
+      hurtEnemy(e, st.dmg, st.stun); he = e; pfx('block', (o.x + e.x) / 2, (o.y + e.y) / 2);   // 방패 부딪힘 (0.149.1) — 0.155.0: 돔 없는 반짝임, 방패와 적 사이에서
       hit = true; break;
     }
     if (hit) {
@@ -4354,7 +4354,7 @@ function drawWeapon(w, m) {
 function circle(x, y, r, c) { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); }
 
 // 바닥 타일 그림 → 패턴 (월드마다 한 번 만들어 둠)
-const FLOOR_IMG = {}, FLOOR_PAT = {};
+const FLOOR_IMG = {}, FLOOR_PAT = {}, FLOOR_K = 0.5, FLOOR_DIM = 0.45;   // 타일 배율 · 어둡게 덮는 양 (0.155.0)
 for (const id of [1, 2, 3]) { const im = new Image(); im.onload = () => { FLOOR_IMG[id] = im; }; im.src = `images/floor_w${id}.png?v=${VERSION}`; }
 const floorPat = w => FLOOR_PAT[w.id] || (FLOOR_IMG[w.id] ? (FLOOR_PAT[w.id] = ctx.createPattern(FLOOR_IMG[w.id], 'repeat')) : null);
 function draw() {
@@ -4371,7 +4371,10 @@ function draw() {
 
   // 바닥 (0.154.0): 월드마다 이음매 없는 타일 (ComfyUI seamless, tools/make_floor.py). 그림이 아직이면 예전 블록 줄
   const S = 64, fp = floorPat(G.world);
-  if (fp) { fp.setTransform(new DOMMatrix([1, 0, 0, 1, ox, oy])); ctx.fillStyle = fp; ctx.fillRect(-W, -H, W * 3, H * 3); }
+  if (fp) {                                                      // 0.155.0: 반 크기(두 배 촘촘) + 어둡게 덮음
+    fp.setTransform(new DOMMatrix([FLOOR_K, 0, 0, FLOOR_K, ox, oy])); ctx.fillStyle = fp; ctx.fillRect(-W, -H, W * 3, H * 3);
+    ctx.fillStyle = `rgba(8,9,12,${FLOOR_DIM})`; ctx.fillRect(-W, -H, W * 3, H * 3);
+  }
   else {
     ctx.strokeStyle = '#272a2f'; ctx.lineWidth = 1; ctx.beginPath();
     for (let x = ((ox % S) + S) % S; x < W; x += S) { ctx.moveTo(x, 0); ctx.lineTo(x, H); }
