@@ -24,6 +24,20 @@ export function draw(p, t, o) {
     p.arc(0, 0, o.r, 2, -h, h, C[6], 0.6 * (1 - k));
     return;
   }
+  if (o.sweep) {                                                      // 휘두름 궤적 (0.165.0): 머리가 -half → +half 로 시계방향으로 돌고, 꼬리는 식으며 사라짐
+    const hk = Math.min(1, k / 0.75), head = -h + 2 * h * (1 - (1 - hk) * (1 - hk)), a0 = Math.max(-h, head - 2 * h * 0.85);
+    if (head - a0 < 0.02) return;
+    const fade = k < 0.75 ? 1 : 1 - (k - 0.75) / 0.25, bw = Math.max(3, Math.min(o.band, o.r - o.r0));
+    p.arc(0, 0, o.r, (u) => bw * (0.2 + 0.8 * u), a0, head, (u, v) => (u > 0.85 ? (v > 0.55 ? WHITE : C[6]) : u > 0.5 ? (v > 0.6 ? C[6] : C[5]) : C[4]),
+      (u, v) => fade * (0.25 + 0.75 * u) * (0.45 + 0.55 * v));                       // 머리 쪽이 굵고 밝음, 바깥 테가 진함
+    const hx = Math.cos(head) * o.r, hy = Math.sin(head) * o.r;
+    p.dot(hx, hy, WHITE, fade); p.light(hx, hy, C[6], 0.5 * fade);
+    for (let i = 0; i < 5; i++) {                                     // 머리 뒤로 흩어지는 반짝 점
+      const a = head - 0.6 * rand(i, o.seed, 1) * 2 * h, d = o.r - bw * rand(i, o.seed, 2);
+      if (a > a0) p.dot(Math.cos(a) * d, Math.sin(a) * d, C[7], fade * 0.7);
+    }
+    return;
+  }
   const e = 1 - (1 - k) * (1 - k), ro = o.r0 + (o.r - o.r0) * e, bw = Math.max(2, Math.min(o.band, ro - o.r0));
   p.arc(0, 0, ro, bw, -h, h, (u, v) => (v > 0.75 ? C[6] : v > 0.4 ? C[5] : C[4]), (u, v) => al * (0.35 + 0.5 * v) * Math.min(1, Math.min(u, 1 - u) * 6));   // 띠: 바깥이 밝고 양끝은 흐림
   p.arc(0, 0, ro, 2, -h, h, k < 0.2 ? WHITE : C[6], al);            // 앞선 테

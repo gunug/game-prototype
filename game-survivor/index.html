@@ -243,7 +243,7 @@ if (window.top === window && innerWidth >= 600 && matchMedia('(pointer: fine)').
   .top .coinHud{display:inline-flex;align-items:center;gap:3px;white-space:nowrap}
   .shopIt .pr{display:flex;align-items:center;gap:2px;font-size:10.5px;font-weight:800;color:#ffd84a}
   .shopIt small{font-size:9px;color:#9ab}
-  .shopIt:disabled:not(.own){opacity:.55}.shopIt:disabled:not(.own) .pr{color:#999}
+  .shopIt.off{cursor:default}.shopIt.off:not(.own){opacity:.55}.shopIt.off:not(.own) .pr{color:#999}   /* 0.165.0: disabled 대신 off — 방향키로 지나갈 수 있게, 사기만 안 됨 */
   .shopIt.own{background:#1a1c24;border-color:#3a3d48}.shopIt.own .pr{color:#7fa8ff}
   /* 아직 해금 안 된 무기 (0.153.1): 흑백 + 자물쇠, 고를 수 없음 */
   .pbTog.lock{opacity:1;background:#1a1c24;border-color:#2e313c;color:#666}
@@ -423,11 +423,11 @@ if (window.top === window && innerWidth >= 600 && matchMedia('(pointer: fine)').
   <div class="btns"><button class="sub" id="infoClose" data-neg>닫기</button></div>
 </div>
 
-<script type="module" src="vendor/pixelfx/bridge.js?v=0.164.0"></script>   <!-- 픽셀 이펙트 (0.149.0, patch-gg/pixelfx MIT) · ?v= 는 bridge.js 를 고칠 때 올림 (캐시) -->
+<script type="module" src="vendor/pixelfx/bridge.js?v=0.165.0"></script>   <!-- 픽셀 이펙트 (0.149.0, patch-gg/pixelfx MIT) · ?v= 는 bridge.js 를 고칠 때 올림 (캐시) -->
 <script>
 'use strict';
 // 버전 — 업데이트마다 올린다. 기능 추가 = 가운데(0.x.0), 수정 · 작은 변경 = 끝(0.0.x). 기록은 docs/기능.md 의 '# 버전'
-const VERSION = '0.164.0';
+const VERSION = '0.165.0';
 const REGEN_T = 2;                    // 체력 재생 주기(초) — 초당 양 × 2 를 2초마다 (0.83.0)
 document.getElementById('ver').textContent = 'v' + VERSION;
 // ───── 소리 (0.148.0) ─────
@@ -1308,7 +1308,7 @@ function showShop() {
   const c = getCoin();
   $('shopCnt').innerHTML = `${COIN_SVG} 코인 <b>${c}</b>`;
   $('shopList').innerHTML = SHOP_GROUPS().map(([g, list]) => `<h3>${g}</h3><div class="pbanGrid">` + list.map(q => { const done = q.own || q.max;
-    return `<button class="pbTog shopIt${done ? ' own' : ''}" data-key="${q.key}"${done || c < q.price ? ' disabled' : ''}><img class="pi" src="images/${q.img}.png?v=${VERSION}" alt="" onerror="this.remove()"><span>${q.nm}</span>${q.lv ? `<small>${q.lv}</small>` : ''}<b class="pr">${q.own ? '보유' : q.max ? '최대' : COIN_SVG + q.price}</b></button>`; }).join('') + '</div>').join('');
+    return `<button class="pbTog shopIt${done ? ' own' : ''}${done || c < q.price ? ' off' : ''}" data-key="${q.key}"${done || c < q.price ? ' aria-disabled="true"' : ''}><img class="pi" src="images/${q.img}.png?v=${VERSION}" alt="" onerror="this.remove()"><span>${q.nm}</span>${q.lv ? `<small>${q.lv}</small>` : ''}<b class="pr">${q.own ? '보유' : q.max ? '최대' : COIN_SVG + q.price}</b></button>`; }).join('') + '</div>').join('');
   $('shopList').querySelectorAll('.shopIt').forEach(b => b.onclick = () => shopBuy(b.dataset.key));
   $('shop').hidden = false;
 }
@@ -1839,7 +1839,7 @@ function rmItems(scr) {
             down: [{label: '뒤로', el: $('subBack'), act: () => backToWpn()}]};
   }
   if (scr === 'shop') {                                          // 0.160.0: 위 = 지금 살 수 있는 것, 아래 = 뒤로
-    const ts = [...$('shopList').querySelectorAll('.shopIt')].filter(b => !b.disabled);
+    const ts = [...$('shopList').querySelectorAll('.shopIt')].filter(b => !b.classList.contains('off'));   // 방사형은 살 수 있는 것만
     return {up: ts.map(b => ({label: b.querySelector('span').textContent, el: b, act: () => shopBuy(b.dataset.key)})),
             down: [{label: '뒤로', el: $('shopBack'), act: () => showWorlds()}]};
   }
@@ -2231,6 +2231,7 @@ function drawOpening() {
 const meleeArc = (W, st) => W.arc + Math.max(0, st.count - 1 - (W.badges.includes('spread') ? 1 : 0)) * 30;
 function meleeSwing(w, st, a, R, dmg, wave, Rin = 0) {           // Rin: 충격파 — 이 거리 안쪽 적은 건너뜀 (앞 파가 맡음)
   const p = G.p, W = WEAPONS[w.id], half = Math.min(Math.PI, meleeArc(W, st) * Math.PI / 360);
+  if (!wave) w.sh = half;                                        // 휘두르는 반각 — 방망이 그림이 -half → +half 로 돎 (0.165.0)
   let n = 0;
   for (const e of G.enemies) {
     if (e.dead || e.air) continue;
@@ -3034,7 +3035,8 @@ function fxPfx(f) {
   if (k === 'merge') return true;
   if (k === 'muzzle') return sp('pip', 7, {r: 6, r0: 0.3, dur: Math.max(0.05, f.t), fill: 0.5, w: 1, palette: fxPal('#77eeff')});
   if (k === 'ember') return window.PFX.spawn('ember', f.x, f.y, {dur: f.T});
-  if (k === 'swing') return sp('arc', f.r, {angle: f.a, half: f.half, r0: f.r0, r: f.r, dur: f.T, palette: fxPal(f.wave ? '#77aaff' : '#88ccff')});
+  if (k === 'swing') return f.wave ? sp('arc', f.r, {angle: f.a, half: f.half, r0: f.r0, r: f.r, dur: f.T, palette: fxPal('#77aaff')})
+    : sp('arc', f.r, {angle: f.a, half: f.half, r0: f.r0, r: f.r, band: Math.max(10, f.r - 34), dur: f.T, sweep: true, palette: fxPal('#88ccff')});   // 0.165.0: 방망이 궤적 — 시계방향으로 쓸고 지나감
   if (k === 'flash') return sp('arc', f.r, {angle: f.a, half: f.half, r0: 4, r: f.r, dur: f.T, flash: true, palette: fxPal('#ffffff')});
   if (k === 'foam') return sp('ring', f.r, {r: f.r, r0: 0.3, dur: f.T, bubbles: 14, fill: 0, palette: fxPal('#e8f4ff')});
   if (k === 'hitburst') return sp('ring', f.r, {r: f.r, r0: 0.4, dur: f.T, spikes: 10, fill: 0, palette: fxPal('#ff4632')});
@@ -3974,7 +3976,8 @@ function useAmmo(w, st) { if (--w.ammo <= 0) { w.ammo = 0; w.rl = w.rlMax = st.c
 // 자리는 겨누는 쪽과 상관없이 고정 — 총마다 **제 자리를 축으로** 제 적을 겨눠 돈다. 짝수 개는 오른쪽부터, 홀수 개는 위부터
 const WPN_RING = 22, WPN_CY = -22;   // 원 중심 = 몸 중심에서 위로 22px (얼굴 높이)
 function weaponPose(w, i) {
-  const p = G.p, W = WEAPONS[w.id], a = w.aim, c = Math.cos(a), sn = Math.sin(a);
+  const p = G.p, W = WEAPONS[w.id], sw = w.id === 'bat' && w.swing > 0 && w.sh ? 1 - (1 - (1 - w.swing)) ** 2 : null;   // 0.165.0: 방망이는 휘두르는 동안 시계방향으로 돎 (화면 y 아래 → 각이 커지는 쪽)
+  const a = sw != null ? w.aim - w.sh + 2 * w.sh * sw : w.aim, c = Math.cos(a), sn = Math.sin(a);
   const img = WEAPON_IMG[w.id], len = W.len, h = img ? len * img.height / img.width : len * 0.6;
   const back = w.kick * 5;                                       // 반동: 쏘면 뒤로 살짝
   const n = heldW().length;
@@ -4619,6 +4622,8 @@ function drawBoomerang(x, y, rot, len) {
 function drawWeapon(w, m) {
   if (w.out && WEAPONS[w.id].kind === 'boom' && !w.shots.length) return;   // 던진 부메랑이 손에 없을 때
   const W = WEAPONS[w.id], img = WEAPON_IMG[w.id];
+  const bs = w.id === 'bat' && window.PFX && window.PFX.sprite && window.PFX.sprite('bat', 'l' + W.len, {len: W.len}, 0);   // 야구방망이: pixelfx 그림 (0.165.0)
+  if (bs) { ctx.save(); ctx.translate(m.hx, m.hy); ctx.rotate(m.a); ctx.scale(1, m.flip); ctx.imageSmoothingEnabled = false; ctx.drawImage(bs.cv, -bs.ox, -bs.oy); ctx.restore(); return; }
   ctx.save(); ctx.translate(m.hx, m.hy); ctx.rotate(m.a); ctx.scale(1, m.flip);
   if (img) ctx.drawImage(img, -W.pivot[0] * m.len, -W.pivot[1] * m.h, m.len, m.h);
   else { ctx.fillStyle = '#333'; ctx.fillRect(-4, -3, m.len, 6); }
