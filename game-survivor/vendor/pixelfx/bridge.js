@@ -33,6 +33,8 @@ import * as firework from "./src/fx/explosions/firework-burst.js";
 import * as enemyTrail from "./src/fx/projectiles/enemy-trail.js?v=0.160.0";
 // 코인 (0.160.0 — pickups/coin-spin, 보스 · 몹이 떨굼)
 import * as coinSpin from "./src/fx/pickups/coin-spin.js";
+// 경험치 보석 (0.163.0 — 이 게임에서 새로 쓴 이펙트, PFX.sprite 로 그려 둔 칸을 되씀)
+import * as xpGem from "./src/fx/pickups/xp-gem.js?v=0.163.0";
 // 카메라 플래시 (0.152.0 — 이 게임에서 새로 쓴 이펙트)
 import * as cameraFlash from "./src/fx/impacts/camera-flash.js";
 
@@ -49,14 +51,15 @@ const KIND = {
   etrail: [enemyTrail, 0, 400],
   atrail: [enemyTrail, 0, 250],   // 아군 탄 꼬리 (0.160.0) — 같은 효과의 soft · 파랑. 넘치면 loop 가 false → 게임이 캔버스로 그림
   cflash: [cameraFlash, 0.2, 3],
-  coin: [coinSpin, 0, 60],   // 땅에 떨어진 코인 하나에 하나 (PFX.loop) — 넘치면 캔버스로   // 적 곧은 탄 하나에 하나 (PFX.loop)
+  coin: [coinSpin, 0, 60],
+  gem: [xpGem, 0, 0],   // sprite 전용   // 땅에 떨어진 코인 하나에 하나 (PFX.loop) — 넘치면 캔버스로   // 적 곧은 탄 하나에 하나 (PFX.loop)
 };
 // 층 (0.150.0): world = 월드 좌표 · 1배 / uiBack · ui = 화면 좌표 · Z배 크게 (상자 열림 연출 — 뒤: 햇살 · 불꽃놀이, 앞: 반짝 터짐)
 //   spawn · loop 의 옵션 layer 로 고름 (없으면 world). 화면 층은 x, y 를 화면 px 로 받는다
 const UIZ = 2;
 const mkLayer = z => ({ z, FX: [], LOOPS: {}, frame: null, img: null, off: null, octx: null });
 const L = { world: mkLayer(1), uiBack: mkLayer(UIZ), ui: mkLayer(UIZ) };
-const last = {};
+const last = {}, SPR = new Map();   // SPR: sprite 칸 그림 (0.163.0)
 let clock = 0, seed = 1;
 const layerOf = o => L[o && o.layer] || L.world;
 const mk = (k, ly, x, y, o) => { const K = KIND[k]; const { layer, ...rest } = o; const f = createFx(K[0], { x: Math.round(x / ly.z), y: Math.round(y / ly.z), seed: seed++, ...rest }); f.k = k; return f; };
@@ -90,6 +93,20 @@ window.PFX = {
     const { layer, ...rest } = o;
     f.options.x = Math.round(x / ly.z); f.options.y = Math.round(y / ly.z); Object.assign(f.options, rest);
     return true;
+  },
+  // 칸 그림 (0.163.0): 순수 반복 이펙트의 한 칸을 작은 캔버스로 그려 두고 되씀 — 수백 개 그릴 것(경험치 보석)용. key 가 같으면 같은 그림
+  //   돌려줌: {cv, ox, oy} — 게임이 (x - ox, y - oy) 에 drawImage
+  sprite(k, key, o, t) {
+    const K = KIND[k]; if (!K) return null;
+    const mod = K[0], m = mod.meta, sz = m.size, og = m.origin, nF = Math.max(1, Math.round(m.duration * m.fps)), fi = Math.floor(t * m.fps) % nF;
+    const id = k + '|' + key + '|' + fi;
+    let c = SPR.get(id); if (c) return c;
+    const fr = createFrame(sz[0], sz[1]); fr.ox = 0; fr.oy = 0; clearFrame(fr);
+    const f = createFx(mod, { x: og[0], y: og[1], ...o }); f.update(fi / m.fps); f.draw(fr);
+    const img = new ImageData(sz[0], sz[1]); composite(fr, img.data, null);
+    const cv = document.createElement("canvas"); cv.width = sz[0]; cv.height = sz[1]; cv.getContext("2d").putImageData(img, 0, 0);
+    c = { cv, ox: og[0], oy: og[1] }; if (SPR.size < 3000) SPR.set(id, c);
+    return c;
   },
   clear(ui) { for (const ly of ui ? [L.uiBack, L.ui] : [L.world]) { ly.FX.length = 0; for (const k in ly.LOOPS) delete ly.LOOPS[k]; } },
   count(ui) { return ui ? L.uiBack.FX.length + L.ui.FX.length : L.world.FX.length; },

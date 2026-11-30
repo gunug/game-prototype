@@ -423,11 +423,11 @@ if (window.top === window && innerWidth >= 600 && matchMedia('(pointer: fine)').
   <div class="btns"><button class="sub" id="infoClose" data-neg>닫기</button></div>
 </div>
 
-<script type="module" src="vendor/pixelfx/bridge.js?v=0.160.0"></script>   <!-- 픽셀 이펙트 (0.149.0, patch-gg/pixelfx MIT) · ?v= 는 bridge.js 를 고칠 때 올림 (캐시) -->
+<script type="module" src="vendor/pixelfx/bridge.js?v=0.163.0"></script>   <!-- 픽셀 이펙트 (0.149.0, patch-gg/pixelfx MIT) · ?v= 는 bridge.js 를 고칠 때 올림 (캐시) -->
 <script>
 'use strict';
 // 버전 — 업데이트마다 올린다. 기능 추가 = 가운데(0.x.0), 수정 · 작은 변경 = 끝(0.0.x). 기록은 docs/기능.md 의 '# 버전'
-const VERSION = '0.162.0';
+const VERSION = '0.163.0';
 const REGEN_T = 2;                    // 체력 재생 주기(초) — 초당 양 × 2 를 2초마다 (0.83.0)
 document.getElementById('ver').textContent = 'v' + VERSION;
 // ───── 소리 (0.148.0) ─────
@@ -3777,9 +3777,15 @@ function drawDog(g) {                                            // 반려견 (�
 }
 // 보석 합치기 (0.159.0): 땅에 멈춘 같은 단계 보석 둘이 닿으면 하나로 — 경험치는 합. 단계는 글 없이 색으로만
 //   1단 = 예전 색 (경험치 1 파랑 · 그 위 노랑) · 2단 초록 · 3단 보라 · 4단 흰색 · 5단 분홍 · 그 위는 색이 돌아감. 끝 없음
-const GEM_MERGE = {pad: 2}, GEM_COLS = [null, null, '#5f7', '#b6f', '#fff', '#f8c'];
-const gemCol = g => (g.glv || 1) === 1 ? (g.v > 1 ? '#fc4' : '#4cf') : GEM_COLS[g.glv] || `hsl(${g.glv * 67 % 360},90%,65%)`;
-const gemR = g => (g.v > 1 ? 7 : 5) * GEM_SIZE;
+// 0.163.0: 합쳐도 색은 그대로 (처음 색 — 파랑 / 노랑), 단계는 뾰족 수로: 1단 마름모(2) → 3 · 4 · 5 … 뾰족 (GEM_PTS_MAX 에서 멈춤). 같은 색 · 같은 단계끼리만 합침
+//   그림: pixelfx pickups/xp-gem 을 PFX.sprite 로 한 번 그려 두고 되씀
+const GEM_MERGE = {pad: 2}, GEM_PTS_MAX = 8;
+const gemGold = g => g.gold ?? (g.gold = g.v > 1);              // 처음 값으로 색을 정해 둠 (합쳐 v 가 늘어도 그대로)
+const gemCol = g => gemGold(g) ? '#fc4' : '#4cf';
+const gemR = g => (gemGold(g) ? 7 : 5) * GEM_SIZE;
+const gemPts = g => Math.min(GEM_PTS_MAX, (g.glv || 1) + 1);
+const GEM_PAL = {};
+const gemPal = g => GEM_PAL[gemCol(g)] || (GEM_PAL[gemCol(g)] = colRamp(gemGold(g) ? '#ffcc44' : '#44ccff'));   // colRamp 는 6자리 hex
 function mergeGems() {
   const C = 16, grid = new Map(), ok = g => !g.dead && !g.air && !g.pull;
   for (const g of G.gems) if (ok(g)) { const k = ((g.x / C) | 0) + ',' + ((g.y / C) | 0); (grid.get(k) || grid.set(k, []).get(k)).push(g); }
@@ -3789,7 +3795,7 @@ function mergeGems() {
     for (let ox = -1; ox <= 1 && ok(g); ox++) for (let oy = -1; oy <= 1 && ok(g); oy++) {
       const b = grid.get((cx + ox) + ',' + (cy + oy)); if (!b) continue;
       for (const o of b) {
-        if (o === g || !ok(o) || (o.glv || 1) !== (g.glv || 1)) continue;
+        if (o === g || !ok(o) || (o.glv || 1) !== (g.glv || 1) || gemGold(o) !== gemGold(g)) continue;
         const R = gemR(g) + gemR(o) + GEM_MERGE.pad;
         if ((g.x - o.x) ** 2 + (g.y - o.y) ** 2 > R * R) continue;
         g.x = (g.x + o.x) / 2; g.y = (g.y + o.y) / 2; g.v += o.v; g.glv = (g.glv || 1) + 1; g.pop = 0.25;
@@ -3801,6 +3807,12 @@ function mergeGems() {
 function drawGem(g) {
   const r = gemR(g) * (1 + (g.pop > 0 ? g.pop * 1.6 : 0)), z = g.z || 0;   // 0.125.4: 그림 크기 ×0.7 (줍는 거리는 그대로) · 합쳐진 순간 살짝 부풂 (0.159.0)
   if (z > 0) { ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(g.x, g.y + 2, r * 0.8, r * 0.3, 0, 0, Math.PI * 2); ctx.fill(); }   // 그림자
+  const n = gemPts(g), pr = Math.round(gemR(g) * 1.15) + (n - 2);   // 그림 반지름 (px): 뾰족이 늘면 조금씩 커짐
+  const sp = window.PFX && window.PFX.sprite && window.PFX.sprite('gem', gemCol(g) + n + '_' + pr, {palette: gemPal(g), points: n, r: pr}, G.t + (g.ph ?? (g.ph = Math.random() * 1.6)));
+  if (sp) {                                                      // pixelfx 보석 (0.163.0)
+    const k = 1 + (g.pop > 0 ? g.pop * 1.6 : 0);
+    ctx.save(); ctx.imageSmoothingEnabled = false; ctx.translate(g.x, g.y - z); if (k !== 1) ctx.scale(k, k); ctx.drawImage(sp.cv, -sp.ox, -sp.oy); ctx.restore(); return;
+  }
   ctx.fillStyle = gemCol(g);
   ctx.save(); ctx.translate(0, -z);
   ctx.beginPath(); ctx.moveTo(g.x, g.y - r); ctx.lineTo(g.x + r * 0.7, g.y); ctx.lineTo(g.x, g.y + r); ctx.lineTo(g.x - r * 0.7, g.y); ctx.fill(); ctx.restore();
