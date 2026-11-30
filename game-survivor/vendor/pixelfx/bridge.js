@@ -38,7 +38,8 @@ import * as xpGem from "./src/fx/pickups/xp-gem.js?v=0.163.0";
 // 게임 효과 (0.164.0 — 캔버스로 그리던 고리 · 부채꼴 · 불똥을 pixelfx 로, 이 게임에서 새로 씀)
 import * as ringBurst from "./src/fx/impacts/ring-burst.js?v=0.164.0";
 import * as arcSweep from "./src/fx/melee/arc-sweep.js?v=0.165.0";
-import * as baseballBat from "./src/fx/props/baseball-bat.js?v=0.165.0";   // 야구방망이 그림 (0.165.0, sprite 전용)
+import * as baseballBat from "./src/fx/props/baseball-bat.js?v=0.165.0";
+import * as chestProp from "./src/fx/props/chest.js?v=0.167.0";   // 상자 그림 (0.167.0, sprite 전용 — open 0~1)   // 야구방망이 그림 (0.165.0, sprite 전용)
 import * as emberMote from "./src/fx/fire/ember-mote.js?v=0.164.0";
 // 카메라 플래시 (0.152.0 — 이 게임에서 새로 쓴 이펙트)
 import * as cameraFlash from "./src/fx/impacts/camera-flash.js";
@@ -57,7 +58,7 @@ const KIND = {
   atrail: [enemyTrail, 0, 250],   // 아군 탄 꼬리 (0.160.0) — 같은 효과의 soft · 파랑. 넘치면 loop 가 false → 게임이 캔버스로 그림
   cflash: [cameraFlash, 0.2, 3],
   coin: [coinSpin, 0, 60],
-  gem: [xpGem, 0, 0], bat: [baseballBat, 0, 0],
+  gem: [xpGem, 0, 0], bat: [baseballBat, 0, 0], chest: [chestProp, 0, 0],
   ring: [ringBurst, 0, 24], pip: [ringBurst, 0, 12], arc: [arcSweep, 0, 6], ember: [emberMote, 0, 40],   // 0.164.0: dur · size 를 게임이 넘김   // sprite 전용   // 땅에 떨어진 코인 하나에 하나 (PFX.loop) — 넘치면 캔버스로   // 적 곧은 탄 하나에 하나 (PFX.loop)
 };
 // 층 (0.150.0): world = 월드 좌표 · 1배 / uiBack · ui = 화면 좌표 · Z배 크게 (상자 열림 연출 — 뒤: 햇살 · 불꽃놀이, 앞: 반짝 터짐)
