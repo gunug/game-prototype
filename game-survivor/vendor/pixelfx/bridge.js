@@ -35,6 +35,10 @@ import * as enemyTrail from "./src/fx/projectiles/enemy-trail.js?v=0.160.0";
 import * as coinSpin from "./src/fx/pickups/coin-spin.js";
 // 경험치 보석 (0.163.0 — 이 게임에서 새로 쓴 이펙트, PFX.sprite 로 그려 둔 칸을 되씀)
 import * as xpGem from "./src/fx/pickups/xp-gem.js?v=0.163.0";
+// 게임 효과 (0.164.0 — 캔버스로 그리던 고리 · 부채꼴 · 불똥을 pixelfx 로, 이 게임에서 새로 씀)
+import * as ringBurst from "./src/fx/impacts/ring-burst.js?v=0.164.0";
+import * as arcSweep from "./src/fx/melee/arc-sweep.js?v=0.164.0";
+import * as emberMote from "./src/fx/fire/ember-mote.js?v=0.164.0";
 // 카메라 플래시 (0.152.0 — 이 게임에서 새로 쓴 이펙트)
 import * as cameraFlash from "./src/fx/impacts/camera-flash.js";
 
@@ -52,7 +56,8 @@ const KIND = {
   atrail: [enemyTrail, 0, 250],   // 아군 탄 꼬리 (0.160.0) — 같은 효과의 soft · 파랑. 넘치면 loop 가 false → 게임이 캔버스로 그림
   cflash: [cameraFlash, 0.2, 3],
   coin: [coinSpin, 0, 60],
-  gem: [xpGem, 0, 0],   // sprite 전용   // 땅에 떨어진 코인 하나에 하나 (PFX.loop) — 넘치면 캔버스로   // 적 곧은 탄 하나에 하나 (PFX.loop)
+  gem: [xpGem, 0, 0],
+  ring: [ringBurst, 0, 24], pip: [ringBurst, 0, 12], arc: [arcSweep, 0, 6], ember: [emberMote, 0, 40],   // 0.164.0: dur · size 를 게임이 넘김   // sprite 전용   // 땅에 떨어진 코인 하나에 하나 (PFX.loop) — 넘치면 캔버스로   // 적 곧은 탄 하나에 하나 (PFX.loop)
 };
 // 층 (0.150.0): world = 월드 좌표 · 1배 / uiBack · ui = 화면 좌표 · Z배 크게 (상자 열림 연출 — 뒤: 햇살 · 불꽃놀이, 앞: 반짝 터짐)
 //   spawn · loop 의 옵션 layer 로 고름 (없으면 world). 화면 층은 x, y 를 화면 px 로 받는다
@@ -66,21 +71,23 @@ const mk = (k, ly, x, y, o) => { const K = KIND[k]; const { layer, ...rest } = o
 
 window.PFX = {
   spawn(k, x, y, o = {}) {
-    const K = KIND[k]; if (!K) return;
+    const K = KIND[k]; if (!K) return false;
     const ly = layerOf(o);
-    if (clock - (last[k] ?? -9) < K[1]) return;
-    if (ly.FX.filter(f => f.k === k).length >= K[2]) return;
+    if (clock - (last[k] ?? -9) < K[1]) return false;
+    if (ly.FX.filter(f => f.k === k).length >= K[2]) return false;
     last[k] = clock;
     const f = mk(k, ly, x, y, o);
     if (f.meta.loop) f.life = o.life ?? K[3] ?? f.meta.duration;   // 반복 이펙트를 spawn 으로 띄우면 한 바퀴(또는 K[3]초) 뒤 저절로 꺼짐 — 안 그러면 영영 남음 (0.150.1)
+    if (o.dur) f.end = o.dur;                                     // 길이를 게임이 정한 이펙트 (0.164.0) — 지나면 지움
     ly.FX.push(f);
+    return true;
   },
   // ui: true 면 화면 층만, 아니면 월드 층만 (월드는 게임이 돌 때만 흐름)
   tick(dt, ui) {
     if (!ui) clock += dt;
     for (const ly of ui ? [L.uiBack, L.ui] : [L.world]) {
       for (const f of ly.FX) { f.update(dt); if (f.life && !f.ending && (f.age = (f.age || 0) + dt) >= f.life) { f.ending = true; f.stop(); } }
-      for (let i = ly.FX.length - 1; i >= 0; i--) if (ly.FX[i].done()) ly.FX.splice(i, 1);
+      for (let i = ly.FX.length - 1; i >= 0; i--) if (ly.FX[i].done() || (ly.FX[i].end && ly.FX[i].t >= ly.FX[i].end)) ly.FX.splice(i, 1);
     }
   },
   // 이어지는 이펙트 (화염방사기 불길 · 상자 햇살): 켜진 동안 자리 · 각도를 따라가고, 꺼지면 천천히 사라짐 (0.149.1)
@@ -117,7 +124,7 @@ window.PFX = {
     const ly = L[name], FX = ly.FX, z = ly.z; if (!FX.length) return;
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const f of FX) {
-      const m = f.meta, sz = m.size || [128, 128], og = m.origin || [sz[0] / 2, sz[1] / 2], o = f.options, fl = o.flip;
+      const o = f.options, m = f.meta, sz = o.size || m.size || [128, 128], og = o.size ? [sz[0] / 2, sz[1] / 2] : m.origin || [sz[0] / 2, sz[1] / 2], fl = o.flip;   // size: 인스턴스마다 (0.164.0 — 반지름이 정해지는 고리)
       if (o.angle) {                                              // 돌린 이펙트: 원점에서 가장 먼 모서리까지를 반지름으로 한 네모 (0.152.0 — 안 그러면 돌린 쪽이 잘림)
         const rr = Math.ceil(Math.hypot(Math.max(og[0], sz[0] - og[0]), Math.max(og[1], sz[1] - og[1])));
         x0 = Math.min(x0, o.x - rr); y0 = Math.min(y0, o.y - rr); x1 = Math.max(x1, o.x + rr); y1 = Math.max(y1, o.y + rr); continue;

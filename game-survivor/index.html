@@ -196,7 +196,7 @@ if (window.top === window && innerWidth >= 600 && matchMedia('(pointer: fine)').
   #cards{flex-wrap:nowrap;padding:0 10px;max-width:100%}
   #levelup.fromChest{background:transparent}   /* 상자 열림 (0.150.0): 어둡게 · 열린 상자 · 햇살은 캔버스가 그림 — 카드는 상자에서 날아 나옴 (cardsFromChest) */
   /* 좁은 화면: 카드를 세로로 쌓고 줄인다 (아래 규칙보다 뒤에 있어야 이긴다) */
-  @media (max-width:700px){.char{width:120px}.world{width:200px}#worldSel{padding-top:44px}.cards{flex-direction:column;gap:10px}.up{width:min(80vw,280px);padding:10px}.up .key{width:28px;height:28px;line-height:26px;font-size:15px;margin-bottom:4px}.up .lv{margin:2px 0 4px}#cards{flex-direction:row;gap:8px;width:100%}#cards .up{width:auto;flex:1 1 0;min-width:0;padding:8px 6px}#cards .nm{font-size:14px}#cards .ds{font-size:11px}.top{gap:8px;font-size:12px}.top .hint{display:none}.stats{font-size:10px}}
+  @media (max-width:700px){.char{width:120px}.world{width:200px}#worldSel{padding-top:44px}.cards{flex-direction:column;gap:10px}.up{width:min(80vw,280px);padding:10px}.up .key{width:28px;height:28px;line-height:26px;font-size:15px;margin-bottom:4px}.up .lv{margin:2px 0 4px}#cards{flex-direction:row;gap:8px;width:100%;justify-content:center}#cards .up{width:auto;flex:0 0 calc((100% - 16px) / 3);min-width:0;padding:8px 6px}#cards .nm{font-size:14px}#cards .ds{font-size:11px}.top{gap:8px;font-size:12px}.top .hint{display:none}.stats{font-size:10px}}
   /* 월드 · 캐릭터 · 출발 무기: 늘 1행 N열 (스크롤 · 줄바꿈 없이 칸을 줄여 한 줄에) — 방사형 메뉴 위 절반 왼→오른과 맞춘다 */
   .row1{display:flex;flex-wrap:nowrap;flex-direction:row;justify-content:center;gap:10px;width:100%;max-width:900px;padding:6px 12px 12px;touch-action:none;box-sizing:border-box}
   #wpnCards.row1,#subCards.row1{flex-direction:row;flex-wrap:nowrap}
@@ -423,11 +423,11 @@ if (window.top === window && innerWidth >= 600 && matchMedia('(pointer: fine)').
   <div class="btns"><button class="sub" id="infoClose" data-neg>닫기</button></div>
 </div>
 
-<script type="module" src="vendor/pixelfx/bridge.js?v=0.163.0"></script>   <!-- 픽셀 이펙트 (0.149.0, patch-gg/pixelfx MIT) · ?v= 는 bridge.js 를 고칠 때 올림 (캐시) -->
+<script type="module" src="vendor/pixelfx/bridge.js?v=0.164.0"></script>   <!-- 픽셀 이펙트 (0.149.0, patch-gg/pixelfx MIT) · ?v= 는 bridge.js 를 고칠 때 올림 (캐시) -->
 <script>
 'use strict';
 // 버전 — 업데이트마다 올린다. 기능 추가 = 가운데(0.x.0), 수정 · 작은 변경 = 끝(0.0.x). 기록은 docs/기능.md 의 '# 버전'
-const VERSION = '0.163.1';
+const VERSION = '0.164.0';
 const REGEN_T = 2;                    // 체력 재생 주기(초) — 초당 양 × 2 를 2초마다 (0.83.0)
 document.getElementById('ver').textContent = 'v' + VERSION;
 // ───── 소리 (0.148.0) ─────
@@ -3023,6 +3023,27 @@ function startDying(src) {
   }
   G.fx.push({kind: 'hitburst', x: p.x, y: p.y + HIT_CY, r: 46, t: 0.7, T: 0.7});
 }
+// G.fx → pixelfx (0.164.0): 캔버스로 그리던 고리 · 부채꼴 · 불똥을 pixelfx 효과로 (vendor/pixelfx — ring-burst · arc-sweep · ember-mote, 이 게임에서 새로 씀)
+//   색: 내 것 · 아군 = 파랑, 적 것 = 빨강. 크기 · 길이는 예전 그대로 (dur = 남은 시간). 띄웠으면 true
+const FXP = {};
+const fxPal = hex => FXP[hex] || (FXP[hex] = colRamp(hex));
+function fxPfx(f) {
+  if (!window.PFX || window.SIM_ACTIVE) return false;
+  const sp = (k, R, o) => window.PFX.spawn(k, f.x, f.y, {size: [Math.ceil(R * 2 + 16), Math.ceil(R * 2 + 16)], ...o});
+  const k = f.kind;
+  if (k === 'merge') return true;
+  if (k === 'muzzle') return sp('pip', 7, {r: 6, r0: 0.3, dur: Math.max(0.05, f.t), fill: 0.5, w: 1, palette: fxPal('#77eeff')});
+  if (k === 'ember') return window.PFX.spawn('ember', f.x, f.y, {dur: f.T});
+  if (k === 'swing') return sp('arc', f.r, {angle: f.a, half: f.half, r0: f.r0, r: f.r, dur: f.T, palette: fxPal(f.wave ? '#77aaff' : '#88ccff')});
+  if (k === 'flash') return sp('arc', f.r, {angle: f.a, half: f.half, r0: 4, r: f.r, dur: f.T, flash: true, palette: fxPal('#ffffff')});
+  if (k === 'foam') return sp('ring', f.r, {r: f.r, r0: 0.3, dur: f.T, bubbles: 14, fill: 0, palette: fxPal('#e8f4ff')});
+  if (k === 'hitburst') return sp('ring', f.r, {r: f.r, r0: 0.4, dur: f.T, spikes: 10, fill: 0, palette: fxPal('#ff4632')});
+  if (k === 'shieldbreak') return sp('ring', f.r * 1.4, {r: f.r * 1.4, r0: 0.75, dur: f.t, fill: 0, palette: fxPal('#66ccff')});
+  if (k === 'wallwave') { const R = WALL_C / 2 + (f.big ? WALL_AURA * 2 + 10 : WALL_AURA + 6);
+    return sp('ring', R * 1.5, {shape: 'square', r: R, r0: WALL_C / 2 / R, dur: f.T, fill: 0.12 * (f.hit ? 1 : 0.4), w: f.big ? 4 : 2, palette: fxPal('#66eeff')}); }
+  if (k === 'splash') return sp('ring', f.r * 1.2, {r: f.r * 1.2, r0: 0.8, dur: f.t, fill: 0.1, palette: fxPal(f.mine ? '#55aaff' : '#ff3c32')});
+  return false;
+}
 // 처치 클로즈업 (0.161.0): 엘리트 · 월드 보스 · 중간 보스 · 최종 보스가 죽으면 그 자리로 당겨 보며 슬로우 모션 (KC_SLOW) — 그동안 주인공 무적
 //   T: 실제 초 · z: 확대 · rank: 겹치면 큰 쪽 (작은 것은 무시). 들어갈 때 KC_IN, 나올 때 KC_OUT 초에 걸쳐 부드럽게
 const KCAM = {elite: {T: 0.9, z: 1.5, rank: 1}, wboss: {T: 1.6, z: 1.8, rank: 2}, boss: {T: 1.6, z: 1.8, rank: 3}, final: {T: 2.4, z: 2.1, rank: 4}},
@@ -4907,6 +4928,8 @@ function draw() {
 
   // 효과: 총구 불꽃 · 스플래시
   for (const f of G.fx) {
+    if (f.pf === undefined) f.pf = fxPfx(f);                      // 0.164.0: pixelfx 로 띄움 (처음 한 번) — 자리가 꽉 찼으면 아래 캔버스로
+    if (f.pf) continue;
     if (f.kind === 'merge') continue;                             // 0.162.0: 합쳐질 때 붉은 고리도 뺌
     if (f.kind === 'muzzle') {
       ctx.fillStyle = `rgba(170,240,255,${Math.min(1, f.t * 14)})`;
@@ -5006,7 +5029,40 @@ function draw() {
 
 // 화면 밖 엘리트 · 보스: 게임 칸 테두리에 얼굴 동그라미 + 그쪽을 가리키는 화살표 (등급 색)
 //   가운데(주인공)에서 그 적으로 그은 선이 테두리와 만나는 곳. 보스는 크게, 엘리트는 테두리가 깜빡인다
+// 코인 그림 한 장 (0.164.0): pixelfx coin-spin 의 첫 칸(정면)을 잘라 둠 — 위 HUD · 화면 밖 동전 표시
+function coinIcon() {
+  if (coinIcon.c) return coinIcon.c;
+  const s = window.PFX && window.PFX.sprite && window.PFX.sprite('coin', 'still', {}, 0); if (!s) return null;
+  const c = document.createElement('canvas'); c.width = c.height = 22;
+  c.getContext('2d').drawImage(s.cv, s.ox - 11, s.oy - 17 - 11, 22, 22, 0, 0, 22, 22);   // 코인 가운데 = 원점에서 17px 위 (떠 있는 높이)
+  return coinIcon.c = c;
+}
+(function coinHudIcon() {                                        // 위 HUD 의 코인: 그림이 준비되면 svg 를 바꿔 끼움
+  const c = coinIcon(); if (!c) return setTimeout(coinHudIcon, 200);
+  const im = document.createElement('img'); im.src = c.toDataURL(); im.width = im.height = 16; im.alt = '코인'; im.style.imageRendering = 'pixelated';
+  const sv = document.querySelector('.top .coinHud svg'); if (sv) sv.replaceWith(im);
+})();
 function offscreenMarks(ox, oy) {
+  // 화면 밖 동전 (0.164.0): 가장자리에 아주 작은 코인 + 주인공에서 동전까지 흐린 직선 (보스 · 엘리트 표시보다 훨씬 작게)
+  const ci = coinIcon(), px = G.p.x + ox, py = G.p.y + oy;
+  let any = false;
+  ctx.beginPath();
+  for (const c of G.coins) {
+    if (c.t < 0) continue;
+    const sx = c.x + ox, sy = c.y - (c.z || 0) - 12 + oy;
+    if (sx > -6 && sx < W + 6 && sy > -6 && sy < H + 6) continue;
+    ctx.moveTo(px, py); ctx.lineTo(sx, sy); any = true;
+  }
+  if (any) { ctx.strokeStyle = 'rgba(255,216,74,.16)'; ctx.lineWidth = 1; ctx.stroke();
+    for (const c of G.coins) {
+      if (c.t < 0) continue;
+      const sx = c.x + ox, sy = c.y - (c.z || 0) - 12 + oy;
+      if (sx > -6 && sx < W + 6 && sy > -6 && sy < H + 6) continue;
+      const M = 9, dx = sx - W / 2, dy = sy - H / 2, k = Math.min((W / 2 - M) / Math.max(1e-6, Math.abs(dx)), (H / 2 - M) / Math.max(1e-6, Math.abs(dy)));
+      const x = W / 2 + dx * k, y = H / 2 + dy * k;
+      if (ci) { ctx.save(); ctx.imageSmoothingEnabled = false; ctx.drawImage(ci, x - 6, y - 6, 12, 12); ctx.restore(); }
+      else { ctx.fillStyle = '#f0b424'; ctx.beginPath(); ctx.arc(x, y, 3.5, 0, Math.PI * 2); ctx.fill(); }
+    } }
   for (const e of G.enemies) {
     if (e.dead || e.elite == null) continue;
     const sx = e.x + ox, sy = e.y + oy, m = e.r;
