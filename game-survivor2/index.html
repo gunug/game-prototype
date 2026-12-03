@@ -427,7 +427,7 @@ if (window.top === window && innerWidth >= 600 && matchMedia('(pointer: fine)').
 <script>
 'use strict';
 // 버전 — 업데이트마다 올린다. 기능 추가 = 가운데(0.x.0), 수정 · 작은 변경 = 끝(0.0.x). 기록은 docs/기능.md 의 '# 버전'
-const VERSION = '0.169.1';
+const VERSION = '0.170.0';
 const REGEN_T = 2;                    // 체력 재생 주기(초) — 초당 양 × 2 를 2초마다 (0.83.0)
 document.getElementById('ver').textContent = 'v' + VERSION;
 // ───── 소리 (0.148.0) ─────
@@ -590,6 +590,8 @@ const ARAIN_N = 6, ARAIN_T = 0.9, ARAIN_AOE = 30, ARAIN_DMG = 60;   // 산성 �
 // 오브제 탄 (0.168.0): 중간 · 최종 보스 모두 — 기술을 고를 때 RELIC.p 확률로 이것. 예고(aim) 동안 기를 모음 → 전방향 n 발 × 2 바퀴(반 칸 엇갈림), 아주 느림
 //   보스마다 물건이 다름 (pixelfx projectiles/boss-relic). 피해는 부채꼴 탄과 같음. 야구방망이로 되받아칠 수 있음
 const RELIC = {p: 0.1, n: 12, waves: 2, gap: 0.6, aim: 0.9, spd: 55, r: 8, dmg: 120, range: 900};
+// 광포화 (0.170.0): 중간 · 최종 보스가 나온 지 1분마다 '보스가 광포화 합니다 xN' — 오브제 탄 비중 +10%p 씩, x9 에서 100% (그 뒤론 더 안 오름)
+const RAGE_STEP = 0.1, RAGE_MAX = Math.round((1 - RELIC.p) / RAGE_STEP);
 const RELIC_KIND = {mid: 'tire', final: 'crown', mortar: 'shell', general: 'medal', exp: 'flask', director: 'gear'};
 const RELIC_NM = {tire: '타이어', crown: '왕관', shell: '포탄', medal: '훈장', flask: '시험관', gear: '톱니'};
 const LOB_N = 5, LOB_T = 1.2, LOB_AOE = 50, LOB_DMG = 180;
@@ -2658,7 +2660,7 @@ function spawnBoss(id) {
   setTimeout(() => { const b = G && G.enemies.find(e => e.boss && !e.dead); if (b) pfx('portal', b.x, b.y + b.r * 0.8); }, 0);   // 보스가 나온 자리에 문 (0.149.0)
   const B = BOSSES[id], [x, y] = offscreen(), hp = bossPlan(id, G.wi, G.t).hp * (G.dm || 1);   // 체력 × 난이도 (0.134.0)
   G.enemies.push({type: B.sprite, x, y, r: B.r, hp, maxHp: hp, def: B.def, spd: B.spd, dmg: B.dmg, xp: B.xp,
-    wt: B.wt, flash: 0, vx: 0, kbx: 0, kby: 0, ph: 0, boss: B, bid: ++bossSeq, bkey: id, elite: B.grade, st: 'walk', bt: 2, pi: 0, dir: 0});
+    wt: B.wt, flash: 0, vx: 0, kbx: 0, kby: 0, ph: 0, boss: B, bid: ++bossSeq, bkey: id, elite: B.grade, st: 'walk', bt: 2, pi: 0, dir: 0, born: G.t, rage: 0});   // born · rage: 광포화 (0.170.0)
   // 등장 연출 (위쪽 알림 대신): 얼굴 + '이름 등장!' 이 가운데에 나타났다 사라짐
   const bi = $('bossIntro');
   bi.style.setProperty('--gc', gradeCol(B.grade));
@@ -2686,11 +2688,13 @@ function bossLeapStart(e) {                                      // 보스 도�
 function bossTick(e, dt) {
   const p = G.p, B = e.boss, dx = p.x - e.x, dy = p.y - e.y, d = Math.hypot(dx, dy) || 1;
   e.bt -= dt;
+  const rg = Math.min(RAGE_MAX, Math.floor((G.t - (e.born ?? G.t)) / 60));   // 광포화 (0.170.0): 나온 지 1분마다 한 단계
+  if (rg > (e.rage || 0)) { e.rage = rg; setBanner(`보스가 광포화 합니다 x${rg}`, '#ff3c32'); pfx('implode', e.x, e.y - e.r * 0.5, {palette: fxPal('#ff3c32')}); sfx('wake'); }
   if (e.st === 'walk') {
     const sp = chaseSpd(e, d), f = flowDir(G.flowP, e.x, e.y), ux = f ? f.x : dx / d, uy = f ? f.y : dy / d;   // 화면 밖이면 빠르게 (0.72.0) · 벽이면 길 지도 (0.131.0)
     e.vx = ux * sp; e.x += e.vx * dt; e.y += uy * sp * dt;
     if (e.bt > 0) return;
-    const pat = Math.random() < RELIC.p ? 'relic' : B.pats[e.pi++ % B.pats.length];   // 0.168.0: 10% 로 오브제 탄
+    const pat = Math.random() < RELIC.p + RAGE_STEP * (e.rage || 0) ? 'relic' : B.pats[e.pi++ % B.pats.length];   // 0.168.0: 10% 로 오브제 탄
     if (pat === 'relic') { e.st = 'relicAim'; e.bt = RELIC.aim; e.rw = RELIC.waves; pfx('implode', e.x, e.y - e.r * 0.5, {palette: fxPal('#ff3c32')}); sfx('wake'); setBanner(`${B.nm}: ${RELIC_NM[RELIC_KIND[e.bkey] || 'tire']}!`, '#ff5a4a'); return; }
     if (pat === 'charge') { e.st = 'aimC'; e.bt = 0.8; e.dir = Math.atan2(dy, dx); }
     else if (pat === 'slam') { e.st = 'aimS'; e.bt = 1.0; }
