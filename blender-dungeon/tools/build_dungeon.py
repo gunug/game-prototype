@@ -321,6 +321,13 @@ def main():
     player = build_props(M, colls)
     iso, fps = setup_scene(player)
 
+    # 열자마자 텍스처가 보이게 — 3D 뷰를 Material Preview 로 (기본 Solid 는 회색)
+    for scr in bpy.data.screens:
+        for area in scr.areas:
+            for sp in area.spaces:
+                if sp.type == "VIEW_3D":
+                    sp.shading.type = "MATERIAL"
+
     blend = ROOT / "dungeon.blend"
     bpy.ops.wm.save_as_mainfile(filepath=str(blend), relative_remap=True)
     print(f"saved {blend}")
