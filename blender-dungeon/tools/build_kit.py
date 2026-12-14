@@ -11,6 +11,7 @@
     격자에 맞춰 놓으면 이웃 파츠와 무늬가 이어진다.
 """
 import math
+import random
 import sys
 from pathlib import Path
 
@@ -130,7 +131,7 @@ def boolean_diff(ob, cutter_bm, coll):
     bpy.data.objects.remove(cut)
 
 
-def finish_mesh(ob, kinds, top_dark=None):
+def finish_mesh(ob, kinds, top_dark=None, top_th=0.7):
     """면마다 주된 축으로 평면 투영 UV. kinds[material_index] = UVS 키.
     top_dark: 이 재질 번호의 위를 보는 면(z+)을 그 번호로 바꿈 (벽 윗면 어둡게)"""
     bm = bmesh.new()
@@ -138,7 +139,7 @@ def finish_mesh(ob, kinds, top_dark=None):
     if top_dark:
         src, dst = top_dark
         for f in bm.faces:
-            if f.material_index == src and f.normal.z > 0.7:
+            if f.material_index == src and f.normal.z > top_th:
                 f.material_index = dst
     uv = bm.loops.layers.uv.verify()
     for f in bm.faces:
@@ -197,32 +198,219 @@ def part_arch(M, coll):
     return [ob]
 
 
-def steps(bm, n, rise, run, up=True):
-    for k in range(n):
-        y0, y1 = k * run, (k + 1) * run
-        if up:
-            box(bm, T, y0, 0, G - T, y1, rise * (k + 1), 0)
-        else:
-            box(bm, T, y0, -H, G - T, y1, -rise * (k + 1), 0)
+# ---------------------------------------------------------------- 도우미 (2차)
+def prism_xz(bm, pts, y0, y1, mat=0):
+    """XZ 평면 다각형을 y0→y1 로 밀어낸 기둥"""
+    f = [bm.verts.new((x, y0, z)) for x, z in pts]
+    b = [bm.verts.new((x, y1, z)) for x, z in pts]
+    faces = [bm.faces.new(f), bm.faces.new(list(reversed(b)))]
+    n = len(pts)
+    faces += [bm.faces.new((f[i], b[i], b[(i + 1) % n], f[(i + 1) % n])) for i in range(n)]
+    for fc in faces:
+        fc.material_index = mat
+    bmesh.ops.recalc_face_normals(bm, faces=faces)
 
 
-def part_stairs_up(M, coll):
+def prism_xy(bm, pts, z0, z1, mat=0):
+    """XY 평면 다각형을 z0→z1 로 밀어낸 기둥"""
+    f = [bm.verts.new((x, y, z0)) for x, y in pts]
+    b = [bm.verts.new((x, y, z1)) for x, y in pts]
+    faces = [bm.faces.new(f), bm.faces.new(list(reversed(b)))]
+    n = len(pts)
+    faces += [bm.faces.new((f[i], b[i], b[(i + 1) % n], f[(i + 1) % n])) for i in range(n)]
+    for fc in faces:
+        fc.material_index = mat
+    bmesh.ops.recalc_face_normals(bm, faces=faces)
+
+
+def thick_line(pts, w):
+    """꺾은선 → 가운데가 두껍고 양끝이 뾰족한 띠 다각형 (금 · 홈 자르개)"""
+    left, right = [], []
+    n = len(pts)
+    for i, (x, z) in enumerate(pts):
+        a = Vector(pts[max(i - 1, 0)])
+        b = Vector(pts[min(i + 1, n - 1)])
+        d = (b - a).normalized()
+        nx, nz = -d.y, d.x
+        k = w * math.sin(math.pi * (i + 0.5) / n)           # 양끝 가늘게
+        left.append((x + nx * k, z + nz * k))
+        right.append((x - nx * k, z - nz * k))
+    return left + list(reversed(right))
+
+
+def rbox(bm, size, center, rot=(0, 0, 0), mat=0):
+    r = bmesh.ops.create_cube(bm, size=1.0)
+    vs = r["verts"]
+    bmesh.ops.scale(bm, vec=size, verts=vs)
+    bmesh.ops.rotate(bm, verts=vs, cent=(0, 0, 0), matrix=Euler(tuple(math.radians(a) for a in rot)).to_matrix())
+    bmesh.ops.translate(bm, vec=center, verts=vs)
+    for f in {f for v in vs for f in v.link_faces}:
+        f.material_index = mat
+
+
+def rock(bm, rng, center, r, mat=1, squash=0.7):
+    res = bmesh.ops.create_icosphere(bm, subdivisions=1, radius=r)
+    vs = res["verts"]
+    for v in vs:
+        v.co *= rng.uniform(0.75, 1.2)
+    bmesh.ops.rotate(bm, verts=vs, cent=(0, 0, 0),
+                     matrix=Euler((rng.uniform(0, 6.3), rng.uniform(0, 6.3), rng.uniform(0, 6.3))).to_matrix())
+    for v in vs:
+        v.co.z *= squash
+    bmesh.ops.translate(bm, verts=vs, vec=center)
+    for f in {f for v in vs for f in v.link_faces}:
+        f.material_index = mat
+
+
+# ---------------------------------------------------------------- 원형 계단
+SP_R0, SP_R1, SP_N, SP_T = 0.3, 1.7, 16, 0.22   # 기둥 반지름 · 단 바깥 반지름 · 단 수 · 단 두께
+
+
+def spiral(M, coll, up):
+    """2×2칸(4×4m). 가운데 (2, 2). 첫 단은 -y 변 쪽(-90°)에서 시작, 반시계로 한 바퀴 → 같은 쪽 ±3m"""
+    c = (G, G)
+    rise, da = H / SP_N, 2 * math.pi / SP_N
     bm = bmesh.new()
-    steps(bm, 10, H / 10, 0.4, up=True)
-    ob = bm_to_obj("StairsUp", bm, [M["dark"]], coll)
-    finish_mesh(ob, {0: "dark"})
+    for k in range(SP_N):
+        a0 = -math.pi / 2 + k * da
+        a1 = a0 + da * 1.06                                # 이웃 단과 살짝 겹침
+        top = rise * (k + 1) * (1 if up else -1)
+        outer = [(c[0] + SP_R1 * math.cos(a0 + (a1 - a0) * i / 4), c[1] + SP_R1 * math.sin(a0 + (a1 - a0) * i / 4))
+                 for i in range(5)]
+        inner = [(c[0] + SP_R0 * 0.9 * math.cos(a), c[1] + SP_R0 * 0.9 * math.sin(a)) for a in (a1, a0)]
+        prism_xy(bm, outer + inner, top - SP_T, top, 0)
+    # 가운데 기둥 (위 끝에 둥근 머리)
+    z0, z1 = (0.0, H + 0.9) if up else (-H, 0.9)
+    r = bmesh.ops.create_cone(bm, cap_ends=True, segments=20, radius1=SP_R0, radius2=SP_R0, depth=z1 - z0)
+    bmesh.ops.translate(bm, verts=r["verts"], vec=(c[0], c[1], (z0 + z1) / 2))
+    for f in {f for v in r["verts"] for f in v.link_faces}:
+        f.material_index = 1
+    r = bmesh.ops.create_uvsphere(bm, u_segments=16, v_segments=8, radius=SP_R0 * 1.25)
+    bmesh.ops.translate(bm, verts=r["verts"], vec=(c[0], c[1], z1))
+    for f in {f for v in r["verts"] for f in v.link_faces}:
+        f.material_index = 1
+    if not up:
+        # 바닥 아래 굴 벽 — 들어가는 쪽(-y 변)만 열고 3면
+        box(bm, -T, 0, -H, T, 2 * G, 0, 2)
+        box(bm, 2 * G - T, 0, -H, 2 * G + T, 2 * G, 0, 2)
+        box(bm, 0, 2 * G - T, -H, 2 * G, 2 * G + T, 0, 2)
+    name = "SpiralUp" if up else "SpiralDown"
+    ob = bm_to_obj(name, bm, [M["dark"], M["wall"], M["wall"]], coll)
+    finish_mesh(ob, {0: "dark", 1: "wall", 2: "wall"})
     return [ob]
 
 
-def part_stairs_down(M, coll):
+def part_spiral_up(M, coll):
+    return spiral(M, coll, True)
+
+
+def part_spiral_down(M, coll):
+    return spiral(M, coll, False)
+
+
+# ---------------------------------------------------------------- 벽 변형
+def part_wall_cracked(M, coll):
     bm = bmesh.new()
-    steps(bm, 10, H / 10, 0.4, up=False)
-    # 아래층 높이까지 내려간 굴의 양옆 벽 (위층 벽과 같은 격자선)
-    for x in (0, G):
-        box(bm, x - T, 0, -H, x + T, 2 * G, 0, 1)
-    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.0005)
-    ob = bm_to_obj("StairsDown", bm, [M["dark"], M["wall"]], coll)
-    finish_mesh(ob, {0: "dark", 1: "wall"})
+    box(bm, 0, -T, 0, G, T, H, 0)
+    ob = bm_to_obj("WallCracked", bm, [M["wall"], M["dark"]], coll)
+    cutters = [   # (XZ 다각형, y0, y1) — 겹치는 자르개를 한 메시에 넣으면 불리언이 비어 버려서 하나씩 뺌
+        ([(1.45, 3.2), (2.2, 3.2), (2.2, 2.2), (1.95, 2.35), (1.8, 2.6), (1.6, 2.75)], -1, 1),          # 떨어진 귀퉁이
+        (thick_line([(0.85, 3.1), (1.0, 2.6), (0.8, 2.15), (1.05, 1.65), (0.9, 1.15), (1.1, 0.7), (1.0, 0.35)], 0.08),
+         T - 0.12, 1),                                                                                 # 앞면 큰 금
+        (thick_line([(1.02, 1.6), (1.35, 1.5), (1.5, 1.2)], 0.055), T - 0.09, 1),                       # 갈래
+        (thick_line([(0.3, -0.1), (0.45, 0.5), (0.25, 0.95), (0.5, 1.4), (0.4, 1.8)], 0.07), -1, -T + 0.12),  # 뒷면
+    ]
+    for pts, y0, y1 in cutters:
+        cut = bmesh.new()
+        prism_xz(cut, pts, y0, y1)
+        boolean_diff(ob, cut, coll)
+    print("  cracked broken faces", darken_broken(ob))
+    finish_mesh(ob, {0: "wall", 1: "dark"}, top_dark=(0, 1))
+    return [ob]
+
+
+def darken_broken(ob):
+    """벽 앞 · 뒤 · 옆 · 윗면이 아닌 면(불리언으로 생긴 금 · 구멍 안쪽)을 어두운 재질(1)로"""
+    n = 0
+    for p in ob.data.polygons:
+        c = p.center
+        on_face = abs(abs(c.y) - T) < 0.004 or c.x < 0.004 or c.x > G - 0.004 or c.z < 0.004 or c.z > H - 0.004
+        if not on_face:
+            p.material_index = 1
+            n += 1
+    return n
+
+
+def part_wall_half(M, coll):
+    """윗부분이 부서져 1~1.8m 만 남은 벽"""
+    pts = [(0, 0), (G, 0), (G, 1.45), (1.8, 1.6), (1.62, 1.3), (1.4, 1.42), (1.18, 1.05), (0.95, 1.25),
+           (0.72, 1.55), (0.5, 1.8), (0.3, 1.62), (0.12, 1.75), (0, 1.6)]
+    bm = bmesh.new()
+    prism_xz(bm, pts, -T, T, 0)
+    rng = random.Random(3)
+    for x, z in ((0.45, 0.12), (1.3, 0.1), (1.75, 0.1)):                       # 발치 부스러기 (+y 쪽)
+        rock(bm, rng, (x, T + 0.25, z), rng.uniform(0.1, 0.17))
+    ob = bm_to_obj("WallHalf", bm, [M["wall"], M["dark"]], coll)
+    finish_mesh(ob, {0: "wall", 1: "dark"}, top_dark=(0, 1), top_th=0.35)
+    return [ob]
+
+
+def part_wall_hole(M, coll):
+    bm = bmesh.new()
+    box(bm, 0, -T, 0, G, T, H, 0)
+    ob = bm_to_obj("WallHole", bm, [M["wall"], M["dark"]], coll)
+    cut = bmesh.new()
+    prism_xz(cut, [(0.5, 0.95), (0.85, 0.7), (1.2, 0.82), (1.5, 0.75), (1.55, 1.2), (1.42, 1.55), (1.5, 1.9),
+                   (1.2, 2.1), (0.95, 1.95), (0.7, 2.05), (0.48, 1.7), (0.6, 1.3)], -1, 1)
+    boolean_diff(ob, cut, coll)
+    print("  hole broken faces", darken_broken(ob))
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    rng = random.Random(5)
+    for x in (0.7, 1.05, 1.4):                                                  # 구멍에서 떨어진 돌 (+y 쪽)
+        rock(bm, rng, (x, T + rng.uniform(0.2, 0.6), 0.1), rng.uniform(0.1, 0.16))
+    bm.to_mesh(ob.data)
+    bm.free()
+    finish_mesh(ob, {0: "wall", 1: "dark"}, top_dark=(0, 1))
+    return [ob]
+
+
+def part_wall_collapsed(M, coll):
+    """밑동만 남고 벽 조각 · 돌이 +y 쪽 바닥에 깔림"""
+    bm = bmesh.new()
+    prism_xz(bm, [(0, 0), (G, 0), (G, 0.55), (1.7, 0.35), (1.45, 0.6), (1.1, 0.3), (0.8, 0.5), (0.5, 0.25),
+                  (0.25, 0.7), (0, 0.5)], -T, T, 0)
+    # 넘어진 벽 덩어리 — 누운 판 (두께 0.5 가 높이가 됨)
+    rbox(bm, (1.15, 0.95, 0.45), (0.75, 1.0, 0.16), (4, -3, 9), 0)
+    rbox(bm, (0.7, 0.75, 0.42), (1.6, 1.25, 0.14), (-5, 6, -17), 0)
+    rbox(bm, (0.55, 0.5, 0.4), (0.95, 1.85, 0.12), (8, 2, 31), 0)
+    rng = random.Random(11)
+    for _ in range(9):                                                         # 벽돌 낱개
+        rbox(bm, (0.32, 0.16, 0.14), (rng.uniform(0.1, 1.9), rng.uniform(0.35, 2.0), 0.06),
+             (0, 0, rng.uniform(0, 180)), 0)
+    for _ in range(10):                                                        # 돌 부스러기
+        rock(bm, rng, (rng.uniform(0.1, 1.9), rng.uniform(0.3, 1.9), 0.05), rng.uniform(0.06, 0.15))
+    ob = bm_to_obj("WallCollapsed", bm, [M["wall"], M["dark"]], coll)
+    finish_mesh(ob, {0: "wall", 1: "dark"}, top_dark=(0, 1), top_th=0.35)
+    return [ob]
+
+
+def part_rubble(M, coll):
+    """칸 하나(2×2) 가운데 돌 무더기"""
+    bm = bmesh.new()
+    rng = random.Random(21)
+    rock(bm, rng, (1.0, 1.0, 0.0), 0.75, squash=0.45)                         # 바탕 둔덕
+    for _ in range(26):
+        a, d = rng.uniform(0, 2 * math.pi), abs(rng.gauss(0, 0.45))
+        x, y = 1.0 + d * math.cos(a), 1.0 + d * math.sin(a)
+        z = max(0.05, 0.42 - d * 0.55)
+        rock(bm, rng, (x, y, z), rng.uniform(0.08, 0.22))
+    for _ in range(5):
+        a, d = rng.uniform(0, 2 * math.pi), rng.uniform(0.2, 0.8)
+        rbox(bm, (0.32, 0.16, 0.14), (1 + d * math.cos(a), 1 + d * math.sin(a), max(0.07, 0.35 - d * 0.4)),
+             (rng.uniform(-25, 25), rng.uniform(-25, 25), rng.uniform(0, 180)), 0)
+    ob = bm_to_obj("Rubble", bm, [M["wall"], M["dark"]], coll)
+    finish_mesh(ob, {0: "wall", 1: "dark"})
     return [ob]
 
 
@@ -280,8 +468,13 @@ def part_pillar(M, coll):
 PARTS = [   # (이름, 함수, 한글)
     ("wall", part_wall, "벽"),
     ("arch", part_arch, "아치 문"),
-    ("stairs_up", part_stairs_up, "올라가는 계단"),
-    ("stairs_down", part_stairs_down, "내려가는 계단"),
+    ("wall_cracked", part_wall_cracked, "금 간 벽"),
+    ("wall_half", part_wall_half, "반쯤 남은 벽"),
+    ("wall_hole", part_wall_hole, "구멍 난 벽"),
+    ("wall_collapsed", part_wall_collapsed, "무너진 벽"),
+    ("rubble", part_rubble, "잔해 더미"),
+    ("spiral_up", part_spiral_up, "원형 계단 (오름)"),
+    ("spiral_down", part_spiral_down, "원형 계단 (내림)"),
     ("torch", part_torch, "횃불"),
     ("floor", part_floor, "바닥"),
     ("pillar", part_pillar, "모서리 기둥"),
@@ -300,37 +493,46 @@ def place(coll_name, x, y, rot, parent, kit, z=0.0):
     return ob
 
 
-def build_sample(kit, root):
-    """방 3×3 칸 + 북쪽 아치 → 올라가는 계단 / 방 서쪽 내려가는 계단 / 횃불 2"""
+def build_sample(kit, root, ox):
+    """방 4×3 칸 · 벽 변형 섞음 / 북쪽 아치 → 원형 계단(오름) / 방 북서쪽 원형 계단(내림) / 횃불 2 · 잔해"""
     s = bpy.data.collections.new("Sample")
     root.children.link(s)
-    ox = 20                                   # 키트 줄과 겹치지 않게 x 로 밀어 둠 (칸)
-    down = {(ox + 0, 0), (ox + 0, 1)}         # 내려가는 계단이 차지하는 칸 → 바닥 없음
-    for i in range(3):
+    P = lambda name, i, j, rot=0, z=0.0: place(name, ox + i, j, rot, s, kit, z)
+    down = {(0, 1), (1, 1), (0, 2), (1, 2)}       # 원형 계단(내림)이 차지하는 칸 → 바닥 없음
+    for i in range(4):
         for j in range(3):
-            if (ox + i, j) not in down:
-                place("floor", ox + i, j, 0, s, kit)
-    place("stairs_down", ox + 0, 0, 0, s, kit)
-    # 남 · 북 벽 (x 방향, rot 0) — 북쪽 가운데는 아치
-    for i in range(3):
-        place("wall", ox + i, 0, 0, s, kit)
-        place("arch" if i == 1 else "wall", ox + i, 3, 0, s, kit)
-    # 서 · 동 벽 (y 방향, rot 90 — 원점에서 +y 로 뻗음)
-    for j in range(3):
-        place("wall", ox + 0, j, 90, s, kit)
-        place("wall", ox + 3, j, 90, s, kit)
-    for i, j in ((0, 0), (3, 0), (0, 3), (3, 3)):
-        place("pillar", ox + i, j, 0, s, kit)
-    # 횃불 — 남벽(안쪽 +y, rot 0) 가운데 · 동벽(안쪽 -x) 은 rot 90 이면 벽면이 -x 쪽
-    place("torch", ox + 2, 0, 0, s, kit)
-    place("torch", ox + 3, 1, 90, s, kit)
-    # 아치 밖: 올라가는 계단 (x ox+1, y 3→5) + 양옆 벽
-    place("stairs_up", ox + 1, 3, 0, s, kit)
-    place("floor", ox + 1, 5, 0, s, kit, z=H)      # 위층 첫 칸
-    place("floor", ox + 0, 2, 0, s, kit, z=-H)     # 아래층 첫 칸 (내려가는 계단 끝)
-    for j in (3, 4):
-        place("wall", ox + 1, j, 90, s, kit)
-        place("wall", ox + 2, j, 90, s, kit)
+            if (i, j) not in down:
+                P("floor", i, j)
+    P("spiral_down", 0, 1)                         # 들어가는 쪽 -y = 방 안쪽
+    P("floor", 0, 0, z=-H)                         # 아래층 첫 칸 (나선 끝)
+    P("floor", 1, 0, z=-H)
+    # 남벽 (x 방향) — 금 간 벽 · 벽 · 벽(횃불) · 구멍 난 벽
+    for i, name in enumerate(("wall_cracked", "wall", "wall", "wall_hole")):
+        P(name, i, 0)
+    # 북벽 — 벽 · 벽 · 벽 · 아치
+    for i, name in enumerate(("wall", "wall", "wall", "arch")):
+        P(name, i, 3)
+    # 서벽 (rot 90) — 무너진 벽은 +y 가 방 안쪽이 되게 rot -90 (원점이 위쪽 끝)
+    P("wall_collapsed", 0, 1, -90)
+    P("wall", 0, 1, 90)
+    P("wall", 0, 2, 90)
+    # 동벽 — 벽 · 벽(횃불) · 반쯤 남은 벽
+    P("wall", 4, 0, 90)
+    P("wall", 4, 1, 90)
+    P("wall_half", 4, 2, 90)                       # rot 90 → 부스러기(+y)가 방 안쪽(-x)
+    for i, j in ((0, 0), (4, 0), (0, 3), (4, 3)):
+        P("pillar", i, j)
+    P("torch", 2, 0)
+    P("torch", 4, 1, 90)
+    P("rubble", 2, 1)
+    # 아치 밖 원형 계단(오름) — 칸 (2..3, 3..4), 들어가는 쪽 -y 가 아치
+    P("spiral_up", 2, 3)
+    P("wall", 2, 3, 90)
+    P("wall", 2, 4, 90)
+    P("wall", 4, 3, 90)
+    P("wall", 4, 4, 90)
+    P("wall", 2, 5)
+    P("wall", 3, 5)
     return s
 
 
@@ -408,12 +610,26 @@ def main():
         c.asset_mark()
         c.asset_data.description = f"{label} — 2m 격자, 원점 = 격자 점"
         print(f"part {key}: {len(obs)} obj")
-        x += 2 * G + (2 if key.startswith("stairs") else 0)
+        x += (2 * G if key.startswith("spiral") else G) + 2.0
 
-    build_sample(kit, root)
+    ox = math.ceil(x / G) + 3
+    build_sample(kit, root, ox)
     setup_render(sc)
-    cam_kit = camera(sc, "Cam_Kit", (x / 2 - 3, 1.5, 0.0), 60, (62, 0, -18), ortho=34)
-    cam_smp = camera(sc, "Cam_Sample", (20 * G + 3, 4.5, -0.5), 60, (38, 0, 25), ortho=20)
+    cam_kit = camera(sc, "Cam_Kit", (0, 0, 0), 120, (60, 0, -12), ortho=10)
+    cam_smp = camera(sc, "Cam_Sample", (0, 0, 0), 120, (40, 0, 28), ortho=10)
+    # 카메라를 보이는 범위에 맞춤 (정사영 크기까지)
+    bpy.context.view_layer.update()
+    kit_pts = [o.matrix_world @ Vector(c) for cl in kit.values() for o in cl.objects if o.type == "MESH"
+               for c in o.bound_box]
+    smp_pts = [Vector((ox * G + a, b, c)) for a in (-0.5, 4 * G + 0.5) for b in (-0.5, 5 * G + 0.5) for c in (-H, H + 1)]
+    aspect = sc.render.resolution_x / sc.render.resolution_y
+    for cam, pts, margin in ((cam_kit, kit_pts, 1.05), (cam_smp, smp_pts, 1.04)):
+        rot = cam.rotation_euler.to_matrix()
+        loc = [rot.transposed() @ p for p in pts]                 # 카메라 축 좌표
+        xs, ys, zs = [v.x for v in loc], [v.y for v in loc], [v.z for v in loc]
+        cx, cy = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
+        cam.location = rot @ Vector((cx, cy, max(zs) + 50))
+        cam.data.ortho_scale = max(max(xs) - min(xs), (max(ys) - min(ys)) * aspect) * margin
     sc.camera = cam_kit
 
     for scr in bpy.data.screens:      # 열자마자 텍스처 보이게
