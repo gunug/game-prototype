@@ -249,10 +249,10 @@ def rbox(bm, size, center, rot=(0, 0, 0), mat=0):
 
 
 def rock(bm, rng, center, r, mat=1, squash=0.7):
-    res = bmesh.ops.create_icosphere(bm, subdivisions=1, radius=r)
+    res = bmesh.ops.create_icosphere(bm, subdivisions=2, radius=r)
     vs = res["verts"]
     for v in vs:
-        v.co *= rng.uniform(0.75, 1.2)
+        v.co *= rng.uniform(0.85, 1.12)
     bmesh.ops.rotate(bm, verts=vs, cent=(0, 0, 0),
                      matrix=Euler((rng.uniform(0, 6.3), rng.uniform(0, 6.3), rng.uniform(0, 6.3))).to_matrix())
     for v in vs:
@@ -289,15 +289,54 @@ def spiral(M, coll, up):
     bmesh.ops.translate(bm, verts=r["verts"], vec=(c[0], c[1], z1))
     for f in {f for v in r["verts"] for f in v.link_faces}:
         f.material_index = 1
-    if not up:
-        # 바닥 아래 굴 벽 — 들어가는 쪽(-y 변)만 열고 3면
-        box(bm, -T, 0, -H, T, 2 * G, 0, 2)
-        box(bm, 2 * G - T, 0, -H, 2 * G + T, 2 * G, 0, 2)
-        box(bm, 0, 2 * G - T, -H, 2 * G, 2 * G + T, 0, 2)
     name = "SpiralUp" if up else "SpiralDown"
-    ob = bm_to_obj(name, bm, [M["dark"], M["wall"], M["wall"]], coll)
-    finish_mesh(ob, {0: "dark", 1: "wall", 2: "wall"})
+    mats = [M["dark"], M["wall"], M["wall"], M["floor"]]
+    ob = bm_to_obj(name, bm, mats, coll)
+    if not up:
+        spiral_shell(ob, mats, coll, c)
+    finish_mesh(ob, {0: "dark", 1: "wall", 2: "wall", 3: "floor"})
     return [ob]
+
+
+SH_R0, SH_R1, CAP_T = 1.75, 2.0, 0.2   # 둥근 외벽 안 · 밖 반지름, 위층 바닥판 두께
+
+
+def cylinder(bm, c, r, z0, z1, seg=48):
+    res = bmesh.ops.create_cone(bm, cap_ends=True, segments=seg, radius1=r, radius2=r, depth=z1 - z0)
+    bmesh.ops.translate(bm, verts=res["verts"], vec=(c[0], c[1], (z0 + z1) / 2))
+
+
+def spiral_shell(ob, mats, coll, c):
+    """내림 원형 계단의 둥근 외벽(-H ~ -CAP_T, 아래층 쪽 -y 에 아치 출구) + 위층 바닥판(4×4, 둥근 구멍)"""
+    # 둥근 외벽
+    bm = bmesh.new()
+    cylinder(bm, c, SH_R1, -H, -CAP_T)
+    ring = bm_to_obj("Shell", bm, mats, coll)
+    cut = bmesh.new()
+    cylinder(cut, c, SH_R0, -H - 0.5, 0.5)
+    boolean_diff(ring, cut, coll)
+    cut = bmesh.new()
+    arch_prism(cut, c[0] - 0.65, c[0] + 0.65, -H + 1.6, -0.6, c[1] - 1.2, z0=-H - 0.2)   # 출구 (폭 1.3 · 높이 2.25)
+    boolean_diff(ring, cut, coll)
+    for p in ring.data.polygons:
+        p.material_index = 2
+    # 위층 바닥판 — 윗면은 바닥 재질, 나머지는 어두운 돌
+    bm = bmesh.new()
+    box(bm, 0, 0, -CAP_T, 2 * G, 2 * G, 0, 1)
+    cap = bm_to_obj("Cap", bm, mats, coll)
+    cut = bmesh.new()
+    cylinder(cut, c, SH_R0, -1, 1)
+    boolean_diff(cap, cut, coll)
+    for p in cap.data.polygons:
+        p.material_index = 3 if p.normal.z > 0.7 and p.center.z > -0.01 else 0
+    # 하나로
+    bm = bmesh.new()
+    for o in (ob, ring, cap):
+        bm.from_mesh(o.data)
+    bm.to_mesh(ob.data)
+    bm.free()
+    bpy.data.objects.remove(ring)
+    bpy.data.objects.remove(cap)
 
 
 def part_spiral_up(M, coll):
@@ -457,6 +496,63 @@ def part_floor(M, coll):
     return [ob]
 
 
+FT = 0.25   # 바닥 변형 판 두께 (윗면 z 0)
+
+
+def floor_slab(name, M, coll):
+    bm = bmesh.new()
+    box(bm, 0, 0, -FT, G, G, 0, 0)
+    return bm_to_obj(name, bm, [M["floor"], M["dark"]], coll)
+
+
+def darken_floor(ob):
+    """판의 윗 · 아랫면 · 네 옆면이 아닌 면(금 · 구멍 안쪽)을 어두운 재질(1)로"""
+    n = 0
+    for p in ob.data.polygons:
+        c = p.center
+        on = (c.z > -0.004 or c.z < -FT + 0.004 or c.x < 0.004 or c.x > G - 0.004
+              or c.y < 0.004 or c.y > G - 0.004)
+        if not on and not (p.normal.z > 0.7 and p.area > 0.2):   # 넓게 내려앉은 바닥은 바닥 재질 그대로
+            p.material_index = 1
+            n += 1
+    return n
+
+
+def part_floor_cracked(M, coll):
+    ob = floor_slab("FloorCracked", M, coll)
+    cutters = [   # (XY 다각형, z0) — 하나씩 뺌
+        ([(1.35, 1.35), (2.2, 1.2), (2.2, 2.2), (1.2, 2.2), (1.3, 1.75)], -0.15),                         # 내려앉은 귀퉁이
+        (thick_line([(0.15, 0.4), (0.55, 0.55), (0.75, 0.95), (1.15, 1.05), (1.4, 1.45)], 0.06), -0.08),  # 큰 금 (귀퉁이로)
+        (thick_line([(0.75, 0.95), (0.65, 1.4), (0.85, 1.85)], 0.045), -0.07),                         # 갈래
+        (thick_line([(1.2, 0.1), (1.45, 0.45), (1.75, 0.55), (1.9, 0.95)], 0.045), -0.07),
+    ]
+    for pts, z0 in cutters:
+        cut = bmesh.new()
+        prism_xy(cut, pts, z0, 0.5)
+        boolean_diff(ob, cut, coll)
+    print("  floor cracked broken faces", darken_floor(ob))
+    finish_mesh(ob, {0: "floor", 1: "dark"})
+    return [ob]
+
+
+def part_floor_hole(M, coll):
+    ob = floor_slab("FloorHole", M, coll)
+    cut = bmesh.new()
+    prism_xy(cut, [(0.55, 0.7), (0.9, 0.45), (1.3, 0.6), (1.55, 0.5), (1.6, 0.95), (1.45, 1.3), (1.55, 1.6),
+                   (1.2, 1.55), (0.95, 1.7), (0.6, 1.5), (0.45, 1.1)], -1, 1)
+    boolean_diff(ob, cut, coll)
+    print("  floor hole broken faces", darken_floor(ob))
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    rng = random.Random(9)
+    for x, y in ((0.35, 0.45), (1.75, 0.4), (1.8, 1.25), (1.45, 1.85), (0.3, 1.6), (0.25, 1.0)):   # 가장자리 부스러기
+        rock(bm, rng, (x, y, 0.04), rng.uniform(0.07, 0.13))
+    bm.to_mesh(ob.data)
+    bm.free()
+    finish_mesh(ob, {0: "floor", 1: "dark"})
+    return [ob]
+
+
 def part_pillar(M, coll):
     bm = bmesh.new()
     box(bm, -T, -T, 0, T, T, H, 0)
@@ -477,6 +573,8 @@ PARTS = [   # (이름, 함수, 한글)
     ("spiral_down", part_spiral_down, "원형 계단 (내림)"),
     ("torch", part_torch, "횃불"),
     ("floor", part_floor, "바닥"),
+    ("floor_cracked", part_floor_cracked, "금 간 바닥"),
+    ("floor_hole", part_floor_hole, "구멍 난 바닥"),
     ("pillar", part_pillar, "모서리 기둥"),
 ]
 
@@ -499,10 +597,11 @@ def build_sample(kit, root, ox):
     root.children.link(s)
     P = lambda name, i, j, rot=0, z=0.0: place(name, ox + i, j, rot, s, kit, z)
     down = {(0, 1), (1, 1), (0, 2), (1, 2)}       # 원형 계단(내림)이 차지하는 칸 → 바닥 없음
+    variant = {(3, 0): "floor_cracked", (2, 2): "floor_cracked", (3, 1): "floor_hole"}
     for i in range(4):
         for j in range(3):
             if (i, j) not in down:
-                P("floor", i, j)
+                P(variant.get((i, j), "floor"), i, j)
     P("spiral_down", 0, 1)                         # 들어가는 쪽 -y = 방 안쪽
     P("floor", 0, 0, z=-H)                         # 아래층 첫 칸 (나선 끝)
     P("floor", 1, 0, z=-H)
